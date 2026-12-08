@@ -6,7 +6,7 @@ Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and get USD
 > Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon. 🚧 Work in progress.
 
 - 📄 Spec: [`TAPSETTLE_GROKBOT_MASTER.md`](TAPSETTLE_GROKBOT_MASTER.md) · Build plan: [`TAPSETTLE_PLAN.md`](TAPSETTLE_PLAN.md)
-- 📦 APK download: _GitHub Releases (coming soon)_
+- 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/tapsettle-seeker](https://connex123.github.io/tapsettle-seeker)
 
 ## Repo layout
 
@@ -74,7 +74,28 @@ docker run -p 8787:8787 -e COINGECKO_API_KEY=... tapsettle-api
 Optional env: `JUPITER_API_KEY`, `SOLANA_MAINNET_RPC_URL`, `SESSION_SECRET`, `JUPITER_REFERRAL_ACCOUNT` (see `apps/api/.env.example`).
 
 ## How Solana Mobile is used
-_Coming in Phase 1–3._
+
+TapSettle is a native Android app (Expo dev build, not a web wrapper) built for the Seeker.
+
+| Feature | How |
+|---|---|
+| **Wallet** | `@solana-mobile/seeker-connect-react-native` (Mobile Wallet Adapter under the hood). Connect once; later requests reuse the cached authorization. Shortfall Cover sends the reclaim transactions and the payment in **one** `transact` session, so the payer approves once. |
+| **Sign in with Solana** | The server issues a single-use nonce, the wallet signs a SIWS message, and the server verifies it before minting a session. |
+| **Seeker Genesis Token** | After SIWS, the backend checks the wallet holds an SGT (Token-2022, mint authority and group verified) and shows a Seeker badge on the merchant's charge screen. |
+| **`.skr` names** | Shown in place of raw addresses on the profile and at checkout (resolved server-side). |
+| **Payments** | Solana Pay URIs over QR (camera) and NFC tags, with a `reference` key and a `tapsettle:` memo. The merchant screen flips to Paid over SSE once the backend verifies the transfer on-chain. |
+| **Rent recovery** | Live `getMinimumBalanceForRentExemption` for every account size. Closes empty accounts and runs `WithdrawExcessLamports` on legacy over-funded accounts. Never touches NFTs, wSOL balances, frozen or unindexed tokens, or Token-2022 accounts with withheld fees. |
+| **Android integration** | Launcher shortcuts (Pay / Charge / Recover SOL) and a Quick Settings "TapSettle Charge" tile (`plugins/with-shortcuts-tile.js`), haptics, and local notifications. |
+| **Demo Mode** | Devnet only: sample holdings, live prices and live rent, plus a server-side simulated payer, so judges can try the full loop without funds. |
+
+### Build the APK
+
+```bash
+cd apps/mobile && npm ci && npx expo prebuild -p android
+cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+Set `EXPO_PUBLIC_API_BASE_URL` (see `apps/mobile/.env.example`) to point the app at your backend. The app holds no API keys.
 
 ---
 Market & safety data powered by CoinGecko.
