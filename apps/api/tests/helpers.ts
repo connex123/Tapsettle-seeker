@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { loadConfig } from '../src/config.js'
 import type { Deps } from '../src/deps.js'
 import { CoinGeckoRest } from '../src/services/coingeckoRest.js'
+import { PriceHub } from '../src/services/coingeckoWs.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const fixture = (name: string): unknown =>
@@ -74,6 +75,7 @@ export function testDeps(overrides: Partial<Deps> = {}, routes: Route[] = coinge
   const config = loadConfig({ COINGECKO_API_KEY: 'CG-test-key' })
   const ff = fakeFetch(routes)
   const coingecko = new CoinGeckoRest({ apiKey: config.coingeckoApiKey, fetch: ff.impl })
-  const deps: Deps = { config, coingecko, ...overrides } as Deps
+  const priceHub = new PriceHub({ apiKey: null, rest: coingecko, logger: { info: () => {}, warn: () => {} } })
+  const deps: Deps = { config, coingecko, priceHub, ...overrides } as Deps
   return { deps, calls: ff.calls }
 }

@@ -14,6 +14,7 @@ export function healthRoutes(deps: Deps) {
       jupiterKeyConfigured: deps.config.jupiterApiKey !== null,
       coingeckoUsage: deps.coingecko.usage(),
       cache: deps.coingecko.cache.getStats(),
+      priceStream: deps.priceHub.status(),
     }),
   )
 }
