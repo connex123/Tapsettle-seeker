@@ -1,4 +1,12 @@
-import type { BurnVerdict, ExcludedReason, ReclaimKind, ReclaimOption, ReclaimPlan, ScanResult, ScannedAccount } from './types'
+import type {
+  BurnVerdict,
+  ExcludedReason,
+  ReclaimKind,
+  ReclaimOption,
+  ReclaimPlan,
+  ScanResult,
+  ScannedAccount,
+} from './types'
 
 /** Base fee per signature. Priority fees are added by the caller via `priorityLamportsPerTx`. */
 export const BASE_FEE_LAMPORTS = 5_000n
@@ -39,7 +47,13 @@ export function buildOptions(params: {
   for (const a of accounts) {
     const v = verdicts.get(a.mint)
     const symbol = v?.symbol ?? null
-    const opt = (kind: ReclaimKind, gainLamports: bigint, autoSelectable: boolean, note: string, valueLostUsd = 0): ReclaimOption => ({
+    const opt = (
+      kind: ReclaimKind,
+      gainLamports: bigint,
+      autoSelectable: boolean,
+      note: string,
+      valueLostUsd = 0,
+    ): ReclaimOption => ({
       id: `${kind}:${a.address}`,
       kind,
       account: a,
@@ -56,7 +70,8 @@ export function buildOptions(params: {
     }
 
     if (a.isNative) {
-      if (canClose(a, owner)) options.push(opt('unwrap', a.lamports, false, 'Unwrap SOL (wrapped SOL + rent come back)'))
+      if (canClose(a, owner))
+        options.push(opt('unwrap', a.lamports, false, 'Unwrap SOL (wrapped SOL + rent come back)'))
       else exclude(a, 'foreign_close_authority')
       continue
     }

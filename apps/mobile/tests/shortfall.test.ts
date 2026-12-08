@@ -46,12 +46,23 @@ function acct(p: Partial<ScannedAccount> = {}): ScannedAccount {
     ...p,
   }
 }
-const verdict = (mint: string, v: BurnVerdict['verdict'], balanceUsd = 0.01): BurnVerdict => ({ mint, verdict: v, reason: 'test', symbol: 'DUST', balanceUsd })
+const verdict = (mint: string, v: BurnVerdict['verdict'], balanceUsd = 0.01): BurnVerdict => ({
+  mint,
+  verdict: v,
+  reason: 'test',
+  symbol: 'DUST',
+  balanceUsd,
+})
 
 describe('buildOptions safety rules', () => {
   it('offers trapped rent above the live minimum without touching tokens', () => {
     const usdc = acct({ amount: 5_000_000n, lamports: RENT + 550_000n })
-    const r = buildOptions({ owner: OWNER, accounts: [usdc], rent, verdicts: new Map([[usdc.mint, verdict(usdc.mint, 'PROTECTED_DO_NOT_BURN')]]) })
+    const r = buildOptions({
+      owner: OWNER,
+      accounts: [usdc],
+      rent,
+      verdicts: new Map([[usdc.mint, verdict(usdc.mint, 'PROTECTED_DO_NOT_BURN')]]),
+    })
     expect(r.options.map((o) => [o.kind, o.gainLamports])).toEqual([['withdraw_excess', 550_000n]])
     expect(r.excluded.map((e) => e.reason)).toEqual(['protected'])
     expect(r.safeLamports).toBe(550_000n)
@@ -70,11 +81,19 @@ describe('buildOptions safety rules', () => {
   it.each([
     ['frozen', { frozen: true, amount: 5n }],
     ['nft', { decimals: 0, amount: 1n }],
-    ['withheld_fee', { program: 'token2022' as const, space: 182n, lamports: RENT_T22, withheldAmount: 7n, amount: 5n }],
+    [
+      'withheld_fee',
+      { program: 'token2022' as const, space: 182n, lamports: RENT_T22, withheldAmount: 7n, amount: 5n },
+    ],
     ['foreign_close_authority', { closeAuthority: addr(), amount: 5n }],
   ])('never burns %s accounts', (reason, p) => {
     const a = acct(p)
-    const r = buildOptions({ owner: OWNER, accounts: [a], rent, verdicts: new Map([[a.mint, verdict(a.mint, 'SAFE_TO_BURN')]]) })
+    const r = buildOptions({
+      owner: OWNER,
+      accounts: [a],
+      rent,
+      verdicts: new Map([[a.mint, verdict(a.mint, 'SAFE_TO_BURN')]]),
+    })
     expect(r.options.some((o) => o.kind === 'burn_close')).toBe(false)
     expect(r.excluded[0]!.reason).toBe(reason)
   })
@@ -107,7 +126,12 @@ describe('buildOptions safety rules', () => {
 
   it('does not offer withdraw-excess on Token-2022 (not verified on mainnet)', () => {
     const a = acct({ program: 'token2022', space: 182n, lamports: RENT_T22 + 400_000n, amount: 5n })
-    const r = buildOptions({ owner: OWNER, accounts: [a], rent, verdicts: new Map([[a.mint, verdict(a.mint, 'PROTECTED_DO_NOT_BURN')]]) })
+    const r = buildOptions({
+      owner: OWNER,
+      accounts: [a],
+      rent,
+      verdicts: new Map([[a.mint, verdict(a.mint, 'PROTECTED_DO_NOT_BURN')]]),
+    })
     expect(r.options).toEqual([])
   })
 
@@ -128,7 +152,11 @@ describe('planReclaim', () => {
       [cheapDust.mint, verdict(cheapDust.mint, 'SAFE_TO_BURN', 0.01)],
       [pricierDust.mint, verdict(pricierDust.mint, 'SAFE_TO_BURN', 0.4)],
     ])
-    return { scan: buildOptions({ owner: OWNER, accounts: [...excess, empty, cheapDust, pricierDust], rent, verdicts }), cheapDust, pricierDust }
+    return {
+      scan: buildOptions({ owner: OWNER, accounts: [...excess, empty, cheapDust, pricierDust], rent, verdicts }),
+      cheapDust,
+      pricierDust,
+    }
   }
 
   it('covers small needs without destroying anything', () => {
@@ -206,7 +234,11 @@ describe('reclaim transactions', () => {
         pipe(
           createTransactionMessage({ version: 0 }),
           (m) => setTransactionMessageFeePayerSigner(owner, m),
-          (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: addr() as unknown as Blockhash, lastValidBlockHeight: 1n }, m),
+          (m) =>
+            setTransactionMessageLifetimeUsingBlockhash(
+              { blockhash: addr() as unknown as Blockhash, lastValidBlockHeight: 1n },
+              m,
+            ),
           (m) => appendTransactionMessageInstructions(ixs, m),
         ),
       )
@@ -238,6 +270,14 @@ describe('scan mapper', () => {
       },
       'token2022',
     )!
-    expect(a).toMatchObject({ mint, amount: 42n, decimals: 2, frozen: true, withheldAmount: 3n, space: 182n, program: 'token2022' })
+    expect(a).toMatchObject({
+      mint,
+      amount: 42n,
+      decimals: 2,
+      frozen: true,
+      withheldAmount: 3n,
+      space: 182n,
+      program: 'token2022',
+    })
   })
 })

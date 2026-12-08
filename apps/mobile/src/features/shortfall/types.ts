@@ -37,7 +37,8 @@ export type ReclaimKind =
   /** Burn the dust balance then close. Only for SAFE_TO_BURN (auto) or UNINDEXED (manual opt-in). */
   | 'burn_close'
 
-export type ExcludedReason = 'frozen' | 'nft' | 'withheld_fee' | 'protected' | 'foreign_close_authority' | 'not_evaluated'
+export type ExcludedReason =
+  'frozen' | 'nft' | 'withheld_fee' | 'protected' | 'foreign_close_authority' | 'not_evaluated'
 
 export type ReclaimOption = {
   id: string

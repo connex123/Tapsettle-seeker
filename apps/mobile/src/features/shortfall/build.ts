@@ -21,14 +21,22 @@ export function instructionsFor(o: ReclaimOption, owner: TransactionSigner): Ins
   const close = () => getCloseAccountInstruction({ account, destination: owner.address, owner }, config)
   switch (o.kind) {
     case 'withdraw_excess':
-      return [getWithdrawExcessLamportsInstruction({ source: account, destination: owner.address, authority: owner }, config)]
+      return [
+        getWithdrawExcessLamportsInstruction({ source: account, destination: owner.address, authority: owner }, config),
+      ]
     case 'close_empty':
     case 'unwrap':
       return [close()]
     case 'burn_close':
       return [
         getBurnCheckedInstruction(
-          { account, mint: address(o.account.mint), authority: owner, amount: o.account.amount, decimals: o.account.decimals },
+          {
+            account,
+            mint: address(o.account.mint),
+            authority: owner,
+            amount: o.account.amount,
+            decimals: o.account.decimals,
+          },
           config,
         ),
         close(),
