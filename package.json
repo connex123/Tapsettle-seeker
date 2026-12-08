@@ -1,0 +1,10 @@
+{
+  "name": "tapsettle-seeker",
+  "private": true,
+  "description": "TapSettle — tap or scan to pay with any token on Solana Seeker",
+  "scripts": {
+    "test": "npm --prefix apps/api test && npm --prefix apps/mobile test",
+    "typecheck": "npm --prefix apps/api run typecheck && npm --prefix apps/mobile run typecheck",
+    "install:all": "npm --prefix apps/api ci && npm --prefix apps/mobile ci"
+  }
+}

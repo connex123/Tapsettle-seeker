@@ -1,0 +1,30 @@
+# Dependencies & builds
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+!debug.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+
+# Generated native project (from `expo prebuild`)
+apps/mobile/android/
+apps/mobile/ios/
+
+# Release artifacts
+*.apk
+*.aab
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
