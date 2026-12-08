@@ -17,7 +17,7 @@ const EnvSchema = z.object({
   DEV_SGT_ALLOWLIST: csv,
   /** SIWS domain/uri must match the app identity Seeker Connect presents to the wallet. */
   SIWS_DOMAIN: z.string().min(1).default('connex123.github.io'),
-  SIWS_URI: z.string().url().default('https://connex123.github.io/tapsettle-seeker'),
+  SIWS_URI: z.string().url().default('https://connex123.github.io/Tapsettle-seeker'),
   /** HMAC secret for session tokens. Random per boot when unset (sessions reset on restart). */
   SESSION_SECRET: z.string().min(32).optional(),
   /** Optional Jupiter referral account for the non-verified-merchant fee (D6). */

@@ -195,7 +195,7 @@ export default function Profile() {
         <ListItem
           title="About TapSettle"
           subtitle={`Version ${Constants.expoConfig?.version ?? '1.0.0'}`}
-          onPress={() => Linking.openURL('https://connex123.github.io/tapsettle-seeker')}
+          onPress={() => Linking.openURL('https://connex123.github.io/Tapsettle-seeker')}
         />
       </Card>
     </Screen>

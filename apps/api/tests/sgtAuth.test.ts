@@ -19,7 +19,7 @@ async function walletSignIn(signer: KeyPairSigner, payload: SiwsPayload & Record
 async function setup(opts: { sgt?: Record<string, bigint[]>; allow?: string[]; fail?: boolean } = {}) {
   let t = Date.parse('2026-12-08T12:00:00Z')
   const identity = new IdentityService(fakeSeekerReader({}, {}, opts.sgt ?? {}, opts.fail), opts.allow ?? [])
-  const auth = new SgtAuth({ domain: 'connex123.github.io', uri: 'https://connex123.github.io/tapsettle-seeker', sessionSecret: 'x'.repeat(32), identity, now: () => t })
+  const auth = new SgtAuth({ domain: 'connex123.github.io', uri: 'https://connex123.github.io/Tapsettle-seeker', sessionSecret: 'x'.repeat(32), identity, now: () => t })
   return { auth, advance: (ms: number) => (t += ms) }
 }
 
