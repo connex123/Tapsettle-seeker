@@ -5,6 +5,7 @@ import type { Config } from './config.js'
 import { createDeps, type Deps } from './deps.js'
 import { fxRoutes } from './routes/fx.js'
 import { healthRoutes } from './routes/health.js'
+import { intentRoutes } from './routes/intents.js'
 import { identityRoutes } from './routes/identity.js'
 import { shortfallRoutes } from './routes/shortfall.js'
 import { streamRoutes } from './routes/stream.js'
@@ -21,6 +22,7 @@ export function createApp(config: Config, deps: Deps = createDeps(config)) {
   app.route('/', walletRoutes(deps))
   app.route('/', shortfallRoutes(deps))
   app.route('/', identityRoutes(deps))
+  app.route('/', intentRoutes(deps))
   app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Route not found' } }, 404))
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: { code: err.code, message: err.message } }, err.status)

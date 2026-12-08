@@ -7,11 +7,17 @@ import type { Deps } from '../src/deps.js'
 import { CoinGeckoRest } from '../src/services/coingeckoRest.js'
 import { PriceHub } from '../src/services/coingeckoWs.js'
 import { IdentityService, type SeekerReader } from '../src/services/identity.js'
+import type { ChainReader, ParsedTx } from '../src/services/chain.js'
+import { IntentStore } from '../src/services/intents.js'
+import { JupiterV2 } from '../src/services/jupiterV2.js'
 import { SgtAuth } from '../src/services/sgtAuth.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(join(here, 'fixtures', 'coingecko', `${name}.json`), 'utf8'))
+
+export const fixtureJupiter = (name: string): unknown =>
+  JSON.parse(readFileSync(join(here, 'fixtures', 'jupiter', `${name}.json`), 'utf8'))
 
 export const PAYER = 'US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx'
 export const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
@@ -65,6 +71,7 @@ export const coingeckoFixtureRoutes: Route[] = [
       SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3: '0.00878845',
       [JUP]: '0.4127',
       [FAKE_SKR]: null,
+      EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: '0.9997',
     }
     const asked = decodeURIComponent(u.pathname.split('/token_price/')[1]!).split(',')
     const token_prices = Object.fromEntries(asked.filter((a) => a in known).map((a) => [a, known[a]]))
@@ -80,7 +87,10 @@ export function testDeps(overrides: Partial<Deps> = {}, routes: Route[] = coinge
   const priceHub = new PriceHub({ apiKey: null, rest: coingecko, logger: { info: () => {}, warn: () => {} } })
   const identity = new IdentityService(fakeSeekerReader())
   const auth = new SgtAuth({ domain: config.siwsDomain, uri: config.siwsUri, sessionSecret: config.sessionSecret, identity })
-  const deps: Deps = { config, coingecko, priceHub, identity, auth, ...overrides } as Deps
+  const chain = overrides.chain ?? fakeChain()
+  const intents = new IntentStore({ chain, sleep: async () => {}, setTimer: () => 0 as unknown as ReturnType<typeof setTimeout>, clearTimer: () => {} })
+  const jupiter = new JupiterV2({ apiKey: null, fetch: ff.impl, sleep: async () => {}, minIntervalMs: 0 })
+  const deps: Deps = { config, coingecko, priceHub, identity, auth, chain, intents, jupiter, ...overrides } as Deps
   return { deps, calls: ff.calls }
 }
 
@@ -106,6 +116,23 @@ export function fakeSeekerReader(
     async sgtMemberNumbers(o) {
       boom()
       return sgt[o] ?? []
+    },
+  }
+}
+
+/** In-memory chain: transactions by signature, signatures by address (newest first). */
+export function fakeChain(txs: Record<string, ParsedTx> = {}, byAddress: Record<string, string[]> = {}): ChainReader & {
+  txs: Record<string, ParsedTx>
+  byAddress: Record<string, string[]>
+} {
+  return {
+    txs,
+    byAddress,
+    async getTransaction(sig) {
+      return txs[sig] ?? null
+    },
+    async signaturesForAddress(addr) {
+      return (byAddress[addr] ?? []).map((signature) => ({ signature, failed: txs[signature]?.failed ?? false, blockTimeMs: txs[signature]?.blockTimeMs ?? null }))
     },
   }
 }

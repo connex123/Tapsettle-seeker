@@ -93,6 +93,16 @@ export function nextAmountIn(amountIn: bigint, minOut: bigint, targetOut: bigint
   return ceilDiv(amountIn * targetOut * (10_000n + BigInt(bumpBps)), minOut * 10_000n)
 }
 
+/**
+ * Input that should land the guaranteed output on `targetOut` plus `bumpBps`, scaling
+ * proportionally from an observed quote. Works in both directions (up when short, down when
+ * overshooting).
+ */
+export function proportionalAmountIn(amountIn: bigint, minOut: bigint, targetOut: bigint, bumpBps = 10): bigint {
+  if (minOut <= 0n) throw new Error('Quote returned zero output')
+  return ceilDiv(amountIn * targetOut * (10_000n + BigInt(bumpBps)), minOut * 10_000n)
+}
+
 /** Overshoot of the guaranteed output over the target, in bps (for the "price buffer" label). */
 export function overshootBps(minOut: bigint, targetOut: bigint): number {
   if (targetOut <= 0n) return 0

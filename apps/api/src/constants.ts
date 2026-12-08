@@ -6,6 +6,9 @@ export const WSOL_MINT = 'So11111111111111111111111111111111111111112'
 export const NATIVE_SOL_ID = '11111111111111111111111111111111'
 export const USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
 
+/** Circle's devnet USDC (Demo Mode / judge testing on devnet). SKR has no devnet mint. */
+export const DEVNET_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
+
 export const SETTLEMENT_MINTS = { USDC: USDC_MINT, SKR: SKR_MINT } as const
 export type SettlementAsset = keyof typeof SETTLEMENT_MINTS
 export const SETTLEMENT_DECIMALS: Record<SettlementAsset, number> = { USDC: 6, SKR: 6 }
