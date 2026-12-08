@@ -24,6 +24,7 @@ function baseIntent(store: IntentStore, amount = 10_950_000n): Intent {
     fiat: 'NGN',
     fiatAmount: '15000',
     label: 'ada.skr',
+    demo: false,
   })
 }
 

@@ -107,6 +107,21 @@ describe('POST /api/intents', () => {
   })
 })
 
+describe('Demo Mode settle', () => {
+  it('settles devnet demo requests only', async () => {
+    const { post } = setup()
+    expect((await createIntent(post, { demo: true })).res.status).toBe(400) // mainnet demo refused
+    const { body: demo } = await createIntent(post, { demo: true, cluster: 'devnet' })
+    const ok = await post(`/api/intents/${demo.intentId}/demo-settle`, {})
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).status).toBe('paid')
+    const { body: real } = await createIntent(post, { cluster: 'devnet' })
+    expect((await post(`/api/intents/${real.intentId}/demo-settle`, {})).status).toBe(403)
+    const { body: main } = await createIntent(post)
+    expect((await post(`/api/intents/${main.intentId}/demo-settle`, {})).status).toBe(403)
+  })
+})
+
 describe('claim (direct transfer / any Solana Pay wallet)', () => {
   it('marks paid only after on-chain verification', async () => {
     const { app, post, chain } = setup()

@@ -33,6 +33,8 @@ export type Intent = {
   signature: string | null
   payer: string | null
   paidAt: number | null
+  /** Demo Mode request (devnet only): may be settled by /demo-settle without a payment. */
+  demo: boolean
   /** Swap path: Jupiter requestIds issued for this intent, so /execute can't be pointed at another intent. */
   lockRequestIds: Set<string>
 }
@@ -199,6 +201,13 @@ export class IntentStore {
       if (result.ok || result.reason !== 'not_found') break
     }
     return result
+  }
+
+  /** Demo Mode only: settle a devnet demo request without a payment (never for real requests). */
+  demoSettle(intent: Intent): boolean {
+    if (!intent.demo || intent.cluster !== 'devnet' || intent.status === 'paid') return false
+    this.markPaid(intent, `demo-${intent.id}`, null)
+    return true
   }
 
   private markPaid(intent: Intent, signature: string, payer: string | null) {

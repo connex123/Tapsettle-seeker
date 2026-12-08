@@ -20,6 +20,7 @@ const CreateBody = z.object({
   fiatAmount: DecimalString,
   label: z.string().trim().min(1).max(40).optional(),
   cluster: z.enum(['mainnet', 'devnet']).default('mainnet'),
+  demo: z.boolean().default(false),
 })
 const Signature = z.string().refine((s) => isSignature(s), { message: 'Invalid transaction signature' })
 const ClaimBody = z.object({ signature: Signature })
@@ -87,6 +88,7 @@ export function intentView(i: Intent) {
     signature: i.signature,
     payer: i.payer,
     paidAt: i.paidAt,
+    demo: i.demo,
     attribution: ATTRIBUTION,
   }
 }
@@ -118,6 +120,7 @@ export function intentRoutes(deps: Deps) {
   return new Hono()
     .post('/api/intents', async (c) => {
       const body = parseOr400(CreateBody, await c.req.json().catch(() => null), 'body')
+      if (body.demo && body.cluster !== 'devnet') throw new HttpError(400, 'demo_devnet_only', 'Demo requests are devnet only')
       const settlementMint = settlementMintFor(body.settlementAsset, body.cluster)
       const [atomic, identity] = await Promise.all([
         priceIntent(deps, body.settlementAsset, body.fiat, body.fiatAmount),
@@ -135,6 +138,7 @@ export function intentRoutes(deps: Deps) {
         fiat: body.fiat,
         fiatAmount: body.fiatAmount,
         label: body.label ?? identity.label,
+        demo: body.demo,
       })
       return c.json(intentView(intent), 201)
     })
@@ -160,6 +164,11 @@ export function intentRoutes(deps: Deps) {
           unsub()
         }
       })
+    })
+    .post('/api/intents/:id/demo-settle', (c) => {
+      const i = mustGet(deps, c.req.param('id'))
+      if (!deps.intents.demoSettle(i)) throw new HttpError(403, 'not_demo', 'Only devnet demo requests can be settled this way')
+      return c.json(intentView(i))
     })
     .post('/api/intents/:id/claim', async (c) => {
       const i = mustGet(deps, c.req.param('id'))
