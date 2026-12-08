@@ -4,6 +4,7 @@ import { cors } from 'hono/cors'
 import type { Config } from './config.js'
 import { createDeps, type Deps } from './deps.js'
 import { fxRoutes } from './routes/fx.js'
+import { marketRoutes } from './routes/market.js'
 import { healthRoutes } from './routes/health.js'
 import { intentRoutes } from './routes/intents.js'
 import { identityRoutes } from './routes/identity.js'
@@ -18,6 +19,7 @@ export function createApp(config: Config, deps: Deps = createDeps(config)) {
   app.use('*', cors())
   app.route('/', healthRoutes(deps))
   app.route('/', fxRoutes(deps))
+  app.route('/', marketRoutes(deps))
   app.route('/', streamRoutes(deps))
   app.route('/', walletRoutes(deps))
   app.route('/', shortfallRoutes(deps))

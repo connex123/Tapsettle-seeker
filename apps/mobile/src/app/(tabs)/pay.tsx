@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut, ZoomIn } from 'react-native-rean
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { cancelNfc, nfcSupported, readPaymentTag } from '@/features/pay/nfc'
+import { MarketStrip } from '@/features/wallet/market-strip'
 import { api } from '@/lib/api'
 import { useSettings } from '@/state/settings'
 import { feel } from '@/ui/feedback'
@@ -147,6 +148,10 @@ export default function Pay() {
         <Title sub="Tap · Scan · Settle" right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />}>
           Pay
         </Title>
+      </Reveal>
+
+      <Reveal i={1}>
+        <MarketStrip />
       </Reveal>
 
       <Reveal i={1}>

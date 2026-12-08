@@ -67,6 +67,7 @@ export const auroras = {
   pay: ['#6D5BFF', '#22C3EE', '#A78BFA', '#7DD3FC'],
   receive: ['#8B5CF6', '#F0ABFC', '#6366F1', '#FDBA74'],
   receipts: ['#34D399', '#6D5BFF', '#5EEAD4', '#A5B4FC'],
+  wallet: ['#3B9BFF', '#10B981', '#7DD3FC', '#A78BFA'],
   profile: ['#22C3EE', '#8B5CF6', '#93C5FD', '#C4B5FD'],
   success: ['#34D399', '#22C3EE', '#6EE7B7', '#A7F3D0'],
   recover: ['#14B8A6', '#22C3EE', '#5EEAD4', '#818CF8'],

@@ -400,11 +400,19 @@ export function Sparkline({
   width,
   height = 56,
   color = '#fff',
+  fit = false,
+  id = 'spark',
+  strokeWidth = 2.5,
 }: {
   values: number[]
   width: number
   height?: number
   color?: string
+  /** Scale to the series' own min..max (prices) instead of 0..max (counts). */
+  fit?: boolean
+  /** Unique gradient id when several sparklines share a screen. */
+  id?: string
+  strokeWidth?: number
 }) {
   const draw = useSharedValue(0)
   const key = values.join(',')
@@ -412,9 +420,11 @@ export function Sparkline({
     draw.set(0)
     draw.set(withDelay(250, withSpring(1, { damping: 20, stiffness: 60 })))
   }, [draw, key])
-  const max = Math.max(1, ...values)
+  const max = fit ? Math.max(...values) : Math.max(1, ...values)
+  const min = fit ? Math.min(...values) : 0
+  const span = max - min || 1
   const step = values.length > 1 ? width / (values.length - 1) : width
-  const pts = values.map((v, i) => [i * step, height - 6 - (v / max) * (height - 14)] as const)
+  const pts = values.map((v, i) => [i * step, height - 6 - ((v - min) / span) * (height - 14)] as const)
   const d = pts.reduce((acc, [x, y], i) => {
     if (i === 0) return `M${x} ${y}`
     const [px, py] = pts[i - 1]!
@@ -428,22 +438,22 @@ export function Sparkline({
   return (
     <Svg width={width} height={height}>
       <Defs>
-        <SvgGradient id="spark" x1="0" y1="0" x2="0" y2="1">
+        <SvgGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={color} stopOpacity={0.28} />
           <Stop offset="1" stopColor={color} stopOpacity={0} />
         </SvgGradient>
       </Defs>
-      <Path d={area} fill="url(#spark)" />
+      <Path d={area} fill={`url(#${id})`} />
       <APath
         d={d}
         stroke={color}
-        strokeWidth={2.5}
+        strokeWidth={strokeWidth}
         fill="none"
         strokeLinecap="round"
         strokeDasharray={LEN}
         animatedProps={line}
       />
-      {last ? <Circle cx={last[0]} cy={last[1]} r={4} fill={color} /> : null}
+      {last ? <Circle cx={last[0]} cy={last[1]} r={strokeWidth + 1.5} fill={color} /> : null}
     </Svg>
   )
 }

@@ -12,6 +12,7 @@ export const TTL = {
   topPools: 60_000,
   tokenPrice: 15_000,
   fx: 30_000,
+  markets: 60_000,
 } as const
 
 export class UpstreamError extends Error {
@@ -113,6 +114,20 @@ const OnchainPriceResponse = z.object({
   data: z.object({ attributes: z.object({ token_prices: z.record(z.string(), numStr) }) }),
 })
 
+const CoinMarketsResponse = z.array(
+  z.object({
+    id: z.string(),
+    symbol: z.string(),
+    name: z.string(),
+    image: z.string().nullable().optional(),
+    current_price: z.number().nullable(),
+    market_cap: z.number().nullable().optional(),
+    total_volume: z.number().nullable().optional(),
+    price_change_percentage_24h: z.number().nullable().optional(),
+    sparkline_in_7d: z.object({ price: z.array(z.number().nullable()) }).nullable().optional(),
+  }),
+)
+
 const SimplePriceResponse = z.record(z.string(), z.record(z.string(), z.number()))
 
 // ---------- Normalized domain types ----------
@@ -162,6 +177,29 @@ export type TokenPools = {
   totalReserveUsd: number | null
   topPoolReserveUsd: number | null
   topPools: { name: string; reserveUsd: number | null }[]
+  coingeckoId: string | null
+}
+
+export type CoinMarket = {
+  id: string
+  symbol: string
+  name: string
+  imageUrl: string | null
+  priceUsd: number | null
+  marketCapUsd: number | null
+  volume24hUsd: number | null
+  change24hPct: number | null
+  /** Last 7 days of USD prices (hourly upstream), downsampled. */
+  sparkline7d: number[]
+}
+
+/** Evenly downsample a series to at most `n` points, keeping the last one. */
+export function downsample(values: number[], n: number): number[] {
+  if (values.length <= n) return values
+  const out: number[] = []
+  const step = (values.length - 1) / (n - 1)
+  for (let i = 0; i < n; i++) out.push(values[Math.round(i * step)]!)
+  return out
 }
 
 export type FxRates = {
@@ -324,6 +362,7 @@ export class CoinGeckoRest {
         totalReserveUsd: toNum(r.data.attributes.total_reserve_in_usd),
         topPoolReserveUsd: pools[0]?.reserveUsd ?? null,
         topPools: pools,
+        coingeckoId: r.data.attributes.coingecko_coin_id ?? null,
       }
     })
   }
@@ -363,6 +402,25 @@ export class CoinGeckoRest {
       }
     }
     return out
+  }
+
+  /** USD market rows (price, 24h change, cap, volume, 7d sparkline) for CoinGecko coin ids. */
+  coinMarkets(ids: string[]): Promise<CoinMarket[]> {
+    const key = [...new Set(ids)].sort().join(',')
+    return this.cache.getOrLoad(`mkts:${key}`, { ttlMs: TTL.markets }, async () => {
+      const r = await this.get('coins_markets', '/coins/markets', { vs_currency: 'usd', ids: key, sparkline: 'true', price_change_percentage: '24h' }, CoinMarketsResponse)
+      return r!.map((m) => ({
+        id: m.id,
+        symbol: m.symbol.toUpperCase(),
+        name: m.name,
+        imageUrl: m.image ?? null,
+        priceUsd: m.current_price,
+        marketCapUsd: m.market_cap ?? null,
+        volume24hUsd: m.total_volume ?? null,
+        change24hPct: m.price_change_percentage_24h ?? null,
+        sparkline7d: downsample((m.sparkline_in_7d?.price ?? []).filter((v): v is number => typeof v === 'number' && v > 0), 56),
+      }))
+    })
   }
 
   /** USDC and SOL priced in all supported merchant fiats. */

@@ -73,3 +73,29 @@ export const FIAT_FLAGS: Record<FiatCode, string> = {
   CAD: '🇨🇦',
   AUD: '🇦🇺',
 }
+
+/** A token's unit price: cents for big prices, more precision for micro-caps. */
+export function formatPrice(usd: number): string {
+  const a = Math.abs(usd)
+  const digits = a >= 1 ? 2 : a >= 0.01 ? 4 : a >= 0.0001 ? 6 : 8
+  const body = new Intl.NumberFormat('en', {
+    minimumFractionDigits: Math.min(2, digits),
+    maximumFractionDigits: digits,
+  }).format(usd)
+  return `$${body}`
+}
+
+/** $1.2K / $3.4M / $5.6B. */
+export function formatCompactUsd(usd: number): string {
+  const a = Math.abs(usd)
+  const [div, suf] =
+    a >= 1e12 ? [1e12, 'T'] : a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, '']
+  const v = usd / div
+  const digits = Math.abs(v) >= 100 || div === 1 ? 0 : Math.abs(v) >= 10 ? 1 : 2
+  return `$${v.toFixed(digits)}${suf}`
+}
+
+/** +3.21% / −4.50%. */
+export function formatPct(p: number, digits = 2): string {
+  return `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(digits)}%`
+}

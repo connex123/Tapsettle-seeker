@@ -21,6 +21,7 @@ type Icon = ComponentProps<typeof Ionicons>['name']
 export const TAB_ICONS: Record<string, [Icon, Icon]> = {
   pay: ['scan-outline', 'scan'],
   receive: ['qr-code-outline', 'qr-code'],
+  wallet: ['wallet-outline', 'wallet'],
   receipts: ['receipt-outline', 'receipt'],
   profile: ['person-circle-outline', 'person-circle'],
 }

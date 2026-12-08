@@ -29,7 +29,7 @@ export const FX_FIXTURE = {
   solana: { usd: 59.07, eur: 54.43, gbp: 46.5, ngn: 80783, php: 3789.89, brl: 340.22, cad: 82.1, aud: 89.8 },
 }
 
-type Route = (url: URL) => { status: number; body: unknown; headers?: Record<string, string> } | undefined
+export type Route = (url: URL) => { status: number; body: unknown; headers?: Record<string, string> } | undefined
 
 export function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return { status, body, headers }
