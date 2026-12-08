@@ -12,7 +12,7 @@ import { $settings, updateSettings } from './settings'
  */
 export const DAPP_IDENTITY = {
   name: 'TapSettle',
-  uri: 'https://connex123.github.io/tapsettle-seeker',
+  uri: 'https://connex123.github.io/Tapsettle-seeker',
   icon: 'icon.png',
 }
 

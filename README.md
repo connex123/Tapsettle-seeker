@@ -6,7 +6,7 @@ Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and get USD
 > Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon. 🚧 Work in progress.
 
 - 📄 Spec: [`TAPSETTLE_GROKBOT_MASTER.md`](TAPSETTLE_GROKBOT_MASTER.md) · Build plan: [`TAPSETTLE_PLAN.md`](TAPSETTLE_PLAN.md)
-- 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/tapsettle-seeker](https://connex123.github.io/tapsettle-seeker)
+- 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/Tapsettle-seeker](https://connex123.github.io/Tapsettle-seeker)
 
 ## Repo layout
 
