@@ -6,6 +6,8 @@ import { loadConfig } from '../src/config.js'
 import type { Deps } from '../src/deps.js'
 import { CoinGeckoRest } from '../src/services/coingeckoRest.js'
 import { PriceHub } from '../src/services/coingeckoWs.js'
+import { IdentityService, type SeekerReader } from '../src/services/identity.js'
+import { SgtAuth } from '../src/services/sgtAuth.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const fixture = (name: string): unknown =>
@@ -76,6 +78,34 @@ export function testDeps(overrides: Partial<Deps> = {}, routes: Route[] = coinge
   const ff = fakeFetch(routes)
   const coingecko = new CoinGeckoRest({ apiKey: config.coingeckoApiKey, fetch: ff.impl })
   const priceHub = new PriceHub({ apiKey: null, rest: coingecko, logger: { info: () => {}, warn: () => {} } })
-  const deps: Deps = { config, coingecko, priceHub, ...overrides } as Deps
+  const identity = new IdentityService(fakeSeekerReader())
+  const auth = new SgtAuth({ domain: config.siwsDomain, uri: config.siwsUri, sessionSecret: config.sessionSecret, identity })
+  const deps: Deps = { config, coingecko, priceHub, identity, auth, ...overrides } as Deps
   return { deps, calls: ff.calls }
+}
+
+/** In-memory stand-in for mainnet .skr + SGT reads. */
+export function fakeSeekerReader(
+  names: Record<string, string> = {},
+  primary: Record<string, string> = {},
+  sgt: Record<string, bigint[]> = {},
+  fail = false,
+): SeekerReader {
+  const boom = () => {
+    if (fail) throw new Error('rpc down')
+  }
+  return {
+    async resolveName(h) {
+      boom()
+      return names[h] ? { owner: names[h]!, expiresAt: null } : null
+    },
+    async primaryName(o) {
+      boom()
+      return primary[o] ?? null
+    },
+    async sgtMemberNumbers(o) {
+      boom()
+      return sgt[o] ?? []
+    },
+  }
 }

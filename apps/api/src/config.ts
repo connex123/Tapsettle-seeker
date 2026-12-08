@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import { z } from 'zod'
 
 const csv = z
@@ -13,6 +15,13 @@ const EnvSchema = z.object({
   SOLANA_DEVNET_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
   JUPITER_API_KEY: z.string().optional(),
   DEV_SGT_ALLOWLIST: csv,
+  /** SIWS domain/uri must match the app identity Seeker Connect presents to the wallet. */
+  SIWS_DOMAIN: z.string().min(1).default('connex123.github.io'),
+  SIWS_URI: z.string().url().default('https://connex123.github.io/tapsettle-seeker'),
+  /** HMAC secret for session tokens. Random per boot when unset (sessions reset on restart). */
+  SESSION_SECRET: z.string().min(32).optional(),
+  /** Optional Jupiter referral account for the non-verified-merchant fee (D6). */
+  JUPITER_REFERRAL_ACCOUNT: z.string().optional(),
 })
 
 export type Config = {
@@ -22,6 +31,10 @@ export type Config = {
   devnetRpcUrl: string
   jupiterApiKey: string | null
   devSgtAllowlist: string[]
+  siwsDomain: string
+  siwsUri: string
+  sessionSecret: string
+  jupiterReferralAccount: string | null
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -33,5 +46,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     devnetRpcUrl: e.SOLANA_DEVNET_RPC_URL,
     jupiterApiKey: e.JUPITER_API_KEY && !e.JUPITER_API_KEY.startsWith('optional') ? e.JUPITER_API_KEY : null,
     devSgtAllowlist: e.DEV_SGT_ALLOWLIST,
+    siwsDomain: e.SIWS_DOMAIN,
+    siwsUri: e.SIWS_URI,
+    sessionSecret: e.SESSION_SECRET ?? randomBytes(32).toString('hex'),
+    jupiterReferralAccount: e.JUPITER_REFERRAL_ACCOUNT || null,
   }
 }
