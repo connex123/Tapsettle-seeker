@@ -5,7 +5,9 @@ import type { Config } from './config.js'
 import { createDeps, type Deps } from './deps.js'
 import { fxRoutes } from './routes/fx.js'
 import { healthRoutes } from './routes/health.js'
+import { shortfallRoutes } from './routes/shortfall.js'
 import { streamRoutes } from './routes/stream.js'
+import { walletRoutes } from './routes/wallet.js'
 import { QuotaGuardError, UpstreamError } from './services/coingeckoRest.js'
 import { HttpError } from './util/validate.js'
 
@@ -15,6 +17,8 @@ export function createApp(config: Config, deps: Deps = createDeps(config)) {
   app.route('/', healthRoutes(deps))
   app.route('/', fxRoutes(deps))
   app.route('/', streamRoutes(deps))
+  app.route('/', walletRoutes(deps))
+  app.route('/', shortfallRoutes(deps))
   app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Route not found' } }, 404))
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: { code: err.code, message: err.message } }, err.status)

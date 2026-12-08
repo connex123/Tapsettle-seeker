@@ -1,9 +1,9 @@
 {
  "data": {
-  "id": "PayerWa11et1111111111111111111111111111111",
+  "id": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx",
   "type": "wallet_balance",
   "attributes": {
-   "wallet_address": "PayerWa11et1111111111111111111111111111111",
+   "wallet_address": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx",
    "total_value_usd": "10.5920816367994",
    "total_holdings": 11,
    "networks": [

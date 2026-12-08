@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 export const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(join(here, 'fixtures', 'coingecko', `${name}.json`), 'utf8'))
 
-export const PAYER = 'PayerWa11et1111111111111111111111111111111'
+export const PAYER = 'US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx'
 export const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
 export const FAKE_SKR = 'DwqSMh7ooJp6qcFNumDEAvb69xAKMbutQoiAvNEpAPmU'
 export const UNKNOWN_MINT = 'BFbSg8tr4eyjfVHVb2a3T8aZKRkmhNdqsdWmeQBtXg9Y'
