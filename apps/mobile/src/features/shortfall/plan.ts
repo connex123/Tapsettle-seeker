@@ -12,6 +12,10 @@ import type {
 export const BASE_FEE_LAMPORTS = 5_000n
 /** Instruction weight budget per transaction (burn_close = 2, others = 1); keeps txs < 1232 bytes. */
 export const MAX_WEIGHT_PER_TX = 12
+/** Never more than 10 token accounts touched per transaction (brief §10, Phase 2). */
+export const MAX_ACCOUNTS_PER_TX = 10
+/** Planner stops once need × (1 + buffer) is covered (brief: shortfall × 1.03). */
+export const COVER_BUFFER_BPS = 300n
 
 export const weightOf = (k: ReclaimKind) => (k === 'burn_close' ? 2 : 1)
 
@@ -131,8 +135,26 @@ export function buildOptions(params: {
 
 /** Number of transactions needed for a set of options. */
 export function txCountFor(options: ReclaimOption[]): number {
-  const weight = options.reduce((s, o) => s + weightOf(o.kind), 0)
-  return Math.ceil(weight / MAX_WEIGHT_PER_TX)
+  return chunkByBudget(options).length
+}
+
+/** Greedy split respecting both the instruction-weight and the 10-accounts-per-tx limits. */
+export function chunkByBudget<T extends { kind: ReclaimKind }>(options: T[]): T[][] {
+  const out: T[][] = []
+  let cur: T[] = []
+  let weight = 0
+  for (const o of options) {
+    const w = weightOf(o.kind)
+    if (cur.length && (weight + w > MAX_WEIGHT_PER_TX || cur.length + 1 > MAX_ACCOUNTS_PER_TX)) {
+      out.push(cur)
+      cur = []
+      weight = 0
+    }
+    cur.push(o)
+    weight += w
+  }
+  if (cur.length) out.push(cur)
+  return out
 }
 
 /**
@@ -146,8 +168,11 @@ export function planReclaim(params: {
   needLamports: bigint
   forcedIds?: ReadonlySet<string>
   priorityLamportsPerTx?: bigint
+  /** Safety buffer over the need, in bps. Default 300 (3%). */
+  bufferBps?: bigint
 }): ReclaimPlan {
   const forced = params.forcedIds ?? new Set<string>()
+  const target = params.needLamports + (params.needLamports * (params.bufferBps ?? COVER_BUFFER_BPS) + 9_999n) / 10_000n
   const perTx = BASE_FEE_LAMPORTS + (params.priorityLamportsPerTx ?? 0n)
   const selected = new Map<string, ReclaimOption>() // by account address
 
@@ -171,7 +196,7 @@ export function planReclaim(params: {
     .sort((a, b) => a.valueLostUsd - b.valueLostUsd || (b.gainLamports > a.gainLamports ? 1 : -1))
 
   for (const o of [...tier0, ...tier1]) {
-    if (net() >= params.needLamports) break
+    if (net() >= target) break
     if (selected.has(o.account.address) && selected.get(o.account.address)!.kind === o.kind) continue
     const before = net()
     const prev = selected.get(o.account.address)

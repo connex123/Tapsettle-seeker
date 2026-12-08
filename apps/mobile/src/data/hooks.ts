@@ -1,0 +1,75 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import EventSource from 'react-native-sse'
+
+import { api, type IntentView } from '@/lib/api'
+import type { FiatCode } from '@/lib/constants'
+import { rpcFor } from '@/lib/rpc'
+import { DEMO_PAYER, DEMO_SOL_LAMPORTS } from '@/demo/fixtures'
+import { address } from '@solana/kit'
+
+/** Settlement prices in the chosen fiat (CoinGecko via the backend), refreshed every 15 s. */
+export function useFx(fiat: FiatCode) {
+  return useQuery({ queryKey: ['fx', fiat], queryFn: () => api.fx(fiat), refetchInterval: 15_000, staleTime: 10_000 })
+}
+
+export function useSolBalance(owner: string | null, cluster: 'mainnet' | 'devnet', demo: boolean) {
+  return useQuery({
+    queryKey: ['sol', owner, cluster, demo],
+    enabled: !!owner,
+    queryFn: async () => {
+      if (demo && owner === DEMO_PAYER) return DEMO_SOL_LAMPORTS
+      const { value } = await rpcFor(cluster).getBalance(address(owner!), { commitment: 'confirmed' }).send()
+      return value
+    },
+    refetchInterval: 20_000,
+  })
+}
+
+/**
+ * Live status of a payment request over SSE. The merchant screen flips to Paid the moment the
+ * backend verifies the payment on-chain.
+ */
+export function useIntentStream(initial: IntentView | null) {
+  const [intent, setIntent] = useState<IntentView | null>(initial)
+  const [connected, setConnected] = useState(false)
+  const id = initial?.intentId
+  // Reset to the new request during render when the id changes (React's recommended pattern).
+  const [trackedId, setTrackedId] = useState(id)
+  if (trackedId !== id) {
+    setTrackedId(id)
+    setIntent(initial)
+  }
+  useEffect(() => {
+    if (!id) return
+    const es = new EventSource<'status'>(api.intentStreamUrl(id), { pollingInterval: 3_000 })
+    es.addEventListener('open', () => setConnected(true))
+    es.addEventListener('error', () => setConnected(false))
+    es.addEventListener('status', (e) => {
+      if (!e.data) return
+      try {
+        const next = JSON.parse(e.data) as IntentView
+        setIntent(next)
+        if (next.status === 'paid' || next.status === 'expired') es.close()
+      } catch {
+        // ignore malformed frames
+      }
+    })
+    return () => {
+      es.removeAllEventListeners()
+      es.close()
+    }
+  }, [id])
+  return { intent, setIntent, connected }
+}
+
+/** Seconds until `deadline` (ms), ticking every second. */
+export function useCountdown(deadline: number | null | undefined) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!deadline) return
+    const t = setInterval(() => setNow(Date.now()), 1_000)
+    return () => clearInterval(t)
+  }, [deadline])
+  return deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
+}

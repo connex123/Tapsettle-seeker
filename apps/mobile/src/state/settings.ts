@@ -1,0 +1,42 @@
+import { useStore } from '@nanostores/react'
+import { map } from 'nanostores'
+
+import type { FiatCode } from '@/lib/constants'
+
+import { readJson, writeJson } from './storage'
+
+export type Settings = {
+  fiat: FiatCode
+  settlementAsset: 'USDC' | 'SKR'
+  cluster: 'mainnet' | 'devnet'
+  demo: boolean
+  onboarded: boolean
+  /** A1: trapped-SOL prompt already shown for these wallets. */
+  recoverPromptedFor: string[]
+  sessionToken: string | null
+}
+
+const DEFAULTS: Settings = {
+  fiat: 'USD',
+  settlementAsset: 'USDC',
+  cluster: 'mainnet',
+  demo: false,
+  onboarded: false,
+  recoverPromptedFor: [],
+  sessionToken: null,
+}
+
+const KEY = 'settings.v1'
+export const $settings = map<Settings>({ ...DEFAULTS, ...readJson<Partial<Settings>>(KEY, {}) })
+$settings.listen((v) => writeJson(KEY, v))
+
+export function updateSettings(patch: Partial<Settings>) {
+  $settings.set({ ...$settings.get(), ...patch })
+}
+
+/** Demo Mode always runs on devnet, so no real funds can move. */
+export function setDemo(on: boolean) {
+  updateSettings(on ? { demo: true, cluster: 'devnet' } : { demo: false })
+}
+
+export const useSettings = () => useStore($settings)

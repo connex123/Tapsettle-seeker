@@ -41,6 +41,7 @@ export type IntentView = {
   signature: string | null
   payer: string | null
   paidAt: number | null
+  demo?: boolean
   attribution: string
 }
 
@@ -169,6 +170,7 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       fiatAmount: string
       label?: string
       cluster?: 'mainnet' | 'devnet'
+      demo?: boolean
     }) => call<IntentView>('/api/intents', { body }),
     intent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}`),
     refreshIntent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/refresh`, { method: 'POST' }),
@@ -185,6 +187,20 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
         `/api/identity/resolve/${enc(handle)}`,
       ),
     reverse: (addr: string) => call<MerchantIdentity>(`/api/identity/reverse/${enc(addr)}`),
+    siwsNonce: () =>
+      call<{
+        domain: string
+        uri: string
+        statement: string
+        version: '1'
+        chainId: 'solana:mainnet'
+        nonce: string
+        issuedAt: string
+        expirationTime: string
+      }>('/api/siws/nonce', { method: 'POST' }),
+    siwsVerify: (body: { address: string; nonce: string; signature: number[]; signedMessage: number[] }) =>
+      call<{ address: string; token: string; sgt: SgtStatus; badge: string | null }>('/api/siws/verify', { body }),
+    demoSettle: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/demo-settle`, { method: 'POST' }),
     intentStreamUrl: (id: string) => `${base}/api/intents/${enc(id)}/stream`,
     priceStreamUrl: (mints: string[]) => `${base}/api/stream/prices?mints=${mints.map(enc).join(',')}`,
   }

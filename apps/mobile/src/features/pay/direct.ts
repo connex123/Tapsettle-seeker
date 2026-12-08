@@ -18,7 +18,8 @@ export async function buildDirectTransfer(p: {
   mint: string
   amountAtomic: bigint
   decimals: number
-  reference: string
+  /** Solana Pay reference key; optional for third-party codes that carry none. */
+  reference: string | null
   memo: string
 }): Promise<Instruction[]> {
   const mint = address(p.mint)
@@ -42,9 +43,8 @@ export async function buildDirectTransfer(p: {
     amount: p.amountAtomic,
     decimals: p.decimals,
   })
-  const transferWithRef: Instruction = {
-    ...transfer,
-    accounts: [...transfer.accounts, { address: address(p.reference), role: AccountRole.READONLY }],
-  }
+  const transferWithRef: Instruction = p.reference
+    ? { ...transfer, accounts: [...transfer.accounts, { address: address(p.reference), role: AccountRole.READONLY }] }
+    : transfer
   return [createAta, transferWithRef, getAddMemoInstruction({ memo: p.memo })]
 }

@@ -159,6 +159,17 @@ describe('planReclaim', () => {
     }
   }
 
+  it('stops once need × 1.03 is covered', () => {
+    const many = Array.from({ length: 5 }, () => acct({ lamports: RENT }))
+    const scan = buildOptions({ owner: OWNER, accounts: many, rent, verdicts: new Map() })
+    // need = 2 × RENT − fee: exactly 2 accounts would cover 1.00×, the 3% buffer needs a third.
+    const p = planReclaim({ options: scan.options, needLamports: 2n * RENT - BASE_FEE_LAMPORTS })
+    expect(p.selected).toHaveLength(3)
+    expect(
+      planReclaim({ options: scan.options, needLamports: 2n * RENT - BASE_FEE_LAMPORTS, bufferBps: 0n }).selected,
+    ).toHaveLength(2)
+  })
+
   it('covers small needs without destroying anything', () => {
     const { scan } = wallet()
     const p = planReclaim({ options: scan.options, needLamports: 1_500_000n })
@@ -229,6 +240,10 @@ describe('reclaim transactions', () => {
     })
     const batches = batchReclaim(scan.options, owner)
     expect(batches.map((b) => b.length)).toEqual([12, 12, 2])
+    // and plain closes are capped at 10 accounts per transaction
+    const empties = Array.from({ length: 23 }, () => acct())
+    const closeScan = buildOptions({ owner: OWNER, accounts: empties, rent, verdicts: new Map() })
+    expect(batchReclaim(closeScan.options, owner).map((b) => b.length)).toEqual([10, 10, 3])
     for (const ixs of batches) {
       const tx = compileTransaction(
         pipe(

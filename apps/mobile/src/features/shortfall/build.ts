@@ -7,7 +7,7 @@ import {
 } from '@solana-program/token'
 import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022'
 
-import { MAX_WEIGHT_PER_TX, weightOf } from './plan'
+import { chunkByBudget } from './plan'
 import type { ReclaimOption } from './types'
 
 const programOf = (o: ReclaimOption): Address =>
@@ -44,21 +44,7 @@ export function instructionsFor(o: ReclaimOption, owner: TransactionSigner): Ins
   }
 }
 
-/** Splits selected actions into per-transaction instruction groups within the size budget. */
+/** Splits selected actions into per-transaction instruction groups (≤10 accounts, < 1232 bytes). */
 export function batchReclaim(options: ReclaimOption[], owner: TransactionSigner): Instruction[][] {
-  const batches: Instruction[][] = []
-  let current: Instruction[] = []
-  let weight = 0
-  for (const o of options) {
-    const w = weightOf(o.kind)
-    if (weight + w > MAX_WEIGHT_PER_TX) {
-      batches.push(current)
-      current = []
-      weight = 0
-    }
-    current.push(...instructionsFor(o, owner))
-    weight += w
-  }
-  if (current.length) batches.push(current)
-  return batches
+  return chunkByBudget(options).map((group) => group.flatMap((o) => instructionsFor(o, owner)))
 }
