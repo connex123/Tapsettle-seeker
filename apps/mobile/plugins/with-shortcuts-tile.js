@@ -10,6 +10,8 @@ const SHORTCUTS = [
   { id: 'recover', label: 'Recover SOL', long: 'Recover trapped SOL', url: 'tapsettle://recover' },
 ]
 
+const xml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, "\\'")
+
 const icon = (fill) => `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
   <path android:fillColor="${fill}"
@@ -81,8 +83,8 @@ const withFiles = (config) =>
       write('res/drawable/ic_tapsettle_tile.xml', icon('#FFFFFFFF'))
       write('res/xml/shortcuts.xml', shortcutsXml(pkg))
       const strings = SHORTCUTS.flatMap((s) => [
-        `  <string name="shortcut_${s.id}_short">${s.label}</string>`,
-        `  <string name="shortcut_${s.id}_long">${s.long}</string>`,
+        `  <string name="shortcut_${s.id}_short">${xml(s.label)}</string>`,
+        `  <string name="shortcut_${s.id}_long">${xml(s.long)}</string>`,
       ])
       strings.push('  <string name="tile_charge_label">TapSettle Charge</string>')
       write(
