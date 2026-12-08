@@ -1,6 +1,5 @@
 import { getBase58Decoder } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
-import * as Haptics from 'expo-haptics'
 import { useMemo, useState } from 'react'
 
 import { useFx, useSolBalance } from '@/data/hooks'
@@ -320,7 +319,6 @@ export function useCheckout(uri: string) {
         confirming = out.confirming
       }
 
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       addReceipt({
         kind: 'paid',
         at: Date.now(),

@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { useFx } from '@/data/hooks'
@@ -11,9 +12,23 @@ import { FIAT_FLAGS, formatFiat, formatToken, keypadInput } from '@/lib/format'
 import { ensureNotificationPermission } from '@/lib/notify'
 import { updateSettings, useSettings } from '@/state/settings'
 import { connectWallet, useWallet, walletErrorMessage } from '@/state/wallet'
-import { Attribution, Banner, Button, Chip, Pill, Row, Screen, Segmented, T, Title } from '@/ui/kit'
-import { Keypad } from '@/ui/keypad'
-import { space } from '@/ui/theme'
+import {
+  AnimatedAmount,
+  Attribution,
+  Banner,
+  Button,
+  Chip,
+  InkCard,
+  NetworkPill,
+  Row,
+  Screen,
+  Segmented,
+  T,
+  Title,
+} from '@/ui/kit'
+import { Keypad, useNudge } from '@/ui/keypad'
+import { PulseDot, Reveal } from '@/ui/motion'
+import { colors, fonts, space } from '@/ui/theme'
 
 export default function Receive() {
   const settings = useSettings()
@@ -23,11 +38,19 @@ export default function Receive() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fx = useFx(settings.fiat)
+  const { style: nudgeStyle, nudge } = useNudge()
 
   const asset = settings.cluster === 'devnet' ? 'USDC' : settings.settlementAsset
   const merchant = wallet.address ?? (settings.demo ? DEMO_MERCHANT : null)
   const value = Number(amount)
   const tokenPreview = fx.data && value > 0 ? value / fx.data.prices[asset] : null
+
+  const press = (k: string) =>
+    setAmount((a) => {
+      const next = keypadInput(a, k)
+      if (next === a && k !== 'back') nudge()
+      return next
+    })
 
   const charge = async () => {
     setError(null)
@@ -68,61 +91,96 @@ export default function Receive() {
     )
   }
 
+  const display = `${formatFiat(value, settings.fiat, { compact: true })}${amount.endsWith('.') ? '.' : ''}`
+
   return (
-    <Screen footer={<Attribution />}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Title>Receive</Title>
-        {settings.demo ? (
-          <Pill tone="amber">Demo · devnet</Pill>
-        ) : settings.cluster === 'devnet' ? (
-          <Pill tone="amber">Devnet</Pill>
-        ) : null}
-      </Row>
+    <Screen tabbed aurora="receive" footer={<Attribution />}>
+      <Reveal i={0}>
+        <Title sub="Point of sale" right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />}>
+          Receive
+        </Title>
+      </Reveal>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-        {SUPPORTED_FIATS.map((f) => (
-          <Chip
-            key={f}
-            label={`${FIAT_FLAGS[f]} ${f}`}
-            active={settings.fiat === f}
-            onPress={() => updateSettings({ fiat: f })}
-          />
-        ))}
-      </ScrollView>
+      <Reveal i={1}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: space.sm, paddingHorizontal: 20 }}
+          style={{ marginHorizontal: -20 }}
+        >
+          {SUPPORTED_FIATS.map((f) => (
+            <Chip
+              key={f}
+              label={`${FIAT_FLAGS[f]}  ${f}`}
+              active={settings.fiat === f}
+              onPress={() => updateSettings({ fiat: f })}
+            />
+          ))}
+        </ScrollView>
+      </Reveal>
 
-      <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.md }}>
-        <T variant="hero" numberOfLines={1}>
-          {formatFiat(value, settings.fiat, { compact: true })}
-          {amount.endsWith('.') ? '.' : ''}
-        </T>
-        <T variant="muted">
-          {tokenPreview !== null
-            ? `They pay with any token · you get ${formatToken(tokenPreview, asset)}`
-            : 'Enter the amount to charge'}
-        </T>
-      </View>
+      <Reveal i={2}>
+        <InkCard padding={space.xl}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="overline" style={{ color: colors.onInkFaint }}>
+              Amount to charge
+            </T>
+            <Row gap={6}>
+              <PulseDot color={fx.data ? '#34D399' : colors.onInkFaint} size={6} />
+              <Text style={{ fontFamily: fonts.medium, fontSize: 11.5, color: colors.onInkMuted }}>
+                {fx.data ? 'Live rate' : 'Fetching rate…'}
+              </Text>
+            </Row>
+          </Row>
+          <Animated.View style={[{ paddingVertical: space.sm, minHeight: 72, justifyContent: 'center' }, nudgeStyle]}>
+            <AnimatedAmount value={display} color="#fff" />
+          </Animated.View>
+          <View style={{ minHeight: 20, alignItems: 'center' }}>
+            {tokenPreview !== null ? (
+              <Animated.Text
+                key={asset}
+                entering={FadeIn}
+                exiting={FadeOut}
+                style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkMuted }}
+              >
+                {`They pay with any token · you get ${formatToken(tokenPreview, asset)}`}
+              </Animated.Text>
+            ) : (
+              <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkFaint }}>
+                Type an amount below
+              </Text>
+            )}
+          </View>
+          {settings.cluster === 'mainnet' ? (
+            <Segmented
+              dark
+              value={settings.settlementAsset}
+              onChange={(v) => updateSettings({ settlementAsset: v })}
+              options={[
+                { value: 'USDC', label: 'Get USDC', icon: 'logo-usd' },
+                { value: 'SKR', label: 'Get SKR', icon: 'diamond-outline' },
+              ]}
+            />
+          ) : null}
+        </InkCard>
+      </Reveal>
 
-      {settings.cluster === 'mainnet' ? (
-        <Segmented
-          value={settings.settlementAsset}
-          onChange={(v) => updateSettings({ settlementAsset: v })}
-          options={[
-            { value: 'USDC', label: 'Get USDC' },
-            { value: 'SKR', label: 'Get SKR' },
-          ]}
-        />
-      ) : null}
+      <Reveal i={3}>
+        <Keypad onKey={press} onClear={() => setAmount('0')} />
+      </Reveal>
 
-      <Keypad onKey={(k) => setAmount((a) => keypadInput(a, k))} />
       {error ? <Banner tone="red" icon="alert-circle" title="Couldn’t create the charge" body={error} /> : null}
-      <Button icon="qr-code" disabled={!(value > 0)} loading={busy} onPress={charge}>
-        {value > 0 ? `Charge ${formatFiat(value, settings.fiat, { compact: true })}` : 'Charge'}
-      </Button>
-      {!merchant ? (
-        <T variant="small" style={{ textAlign: 'center' }}>
-          You’ll connect your wallet to receive the payment.
-        </T>
-      ) : null}
+
+      <Reveal i={4}>
+        <Button icon="qr-code" disabled={!(value > 0)} loading={busy} onPress={charge}>
+          {value > 0 ? `Charge ${formatFiat(value, settings.fiat, { compact: true })}` : 'Enter an amount'}
+        </Button>
+        {!merchant ? (
+          <T variant="small" center style={{ marginTop: space.sm }}>
+            You’ll connect your wallet to receive the payment.
+          </T>
+        ) : null}
+      </Reveal>
     </Screen>
   )
 }
