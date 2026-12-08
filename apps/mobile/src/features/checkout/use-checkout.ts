@@ -1,0 +1,401 @@
+import { getBase58Decoder } from '@solana/kit'
+import { useQuery } from '@tanstack/react-query'
+import * as Haptics from 'expo-haptics'
+import { useMemo, useState } from 'react'
+
+import { useFx, useSolBalance } from '@/data/hooks'
+import { DEMO_PAYER, demoPayableTokens } from '@/demo/fixtures'
+import { payDirect, paySwap } from '@/features/pay/flow'
+import { checkAgainstIntent, type GuardResult } from '@/features/pay/guard'
+import { parsePaymentUri, UriError, type PaymentRequest } from '@/features/pay/uri'
+import type { ReclaimPlan } from '@/features/shortfall/types'
+import { api, ApiError, type IntentView, type PayableToken, type QuoteLock } from '@/lib/api'
+import { WSOL_MINT } from '@/lib/constants'
+import { formatToken, shortAddress } from '@/lib/format'
+import { rpcFor } from '@/lib/rpc'
+import { addReceipt } from '@/state/receipts'
+import { useSettings } from '@/state/settings'
+import { signTransactions, useWallet, walletErrorMessage, walletPort } from '@/state/wallet'
+
+import {
+  demoSignatureWire,
+  directTransferCost,
+  directTransferWire,
+  latestLifetime,
+  loadReclaimOptions,
+  planReclaim,
+  reclaimWires,
+  shortfallFor,
+  targetFromIntent,
+  waitForConfirmed,
+  type PaymentTarget,
+} from './engine'
+
+const NATIVE_SOL = '11111111111111111111111111111111'
+
+export type StepState = 'todo' | 'doing' | 'done' | 'error'
+export type PayResult = {
+  signature: string | null
+  confirming: boolean
+  recoveredLamports: bigint
+  profitUsedUsd: number | null
+}
+
+const ERROR_COPY: Record<string, string> = {
+  price_moved: 'Price moved — tap Pay to refresh the quote.',
+  insufficient_funds: 'Not enough of this token to cover the bill.',
+  insufficient_sol: 'Not enough SOL for network fees.',
+  below_gasless_minimum: 'Too small for a no-SOL swap — pick another token or add a little SOL.',
+  no_route: 'No swap route for this token right now.',
+  unpriced: 'No live price for this token right now.',
+  unsupported_token: 'This token isn’t indexed, so it can’t be priced safely.',
+  swap_busy: 'Swaps are busy — try again in a few seconds.',
+  not_open: 'This payment request is no longer open.',
+  offline: 'Can’t reach TapSettle. Check your connection.',
+}
+
+export function friendlyError(e: unknown): string | null {
+  if (e instanceof ApiError) return ERROR_COPY[e.code] ?? e.message
+  if (e instanceof UriError) return e.message
+  return walletErrorMessage(e)
+}
+
+export function useCheckout(uri: string) {
+  const settings = useSettings()
+  const wallet = useWallet()
+  const demo = settings.demo
+
+  const parsed = useMemo((): { req: PaymentRequest | null; error: string | null } => {
+    try {
+      return { req: parsePaymentUri(uri), error: null }
+    } catch (e) {
+      return { req: null, error: friendlyError(e) ?? 'Invalid payment code' }
+    }
+  }, [uri])
+  const req = parsed.req
+  const cluster = req?.cluster ?? settings.cluster
+
+  const intentQ = useQuery({
+    queryKey: ['intent', req?.tapsettle?.intentId],
+    enabled: !!req?.tapsettle,
+    queryFn: () =>
+      api
+        .intent(req!.tapsettle!.intentId)
+        .catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
+  })
+  const externalQ = useQuery({
+    queryKey: ['reverse', req?.recipient],
+    enabled: !!req && !req.tapsettle,
+    queryFn: () => api.reverse(req!.recipient).catch(() => null),
+  })
+
+  const intent: IntentView | null = intentQ.data ?? null
+  const guard: GuardResult | null =
+    req && (!req.tapsettle || intentQ.isFetched) ? checkAgainstIntent(req, intent) : null
+
+  const target: PaymentTarget | null = intent
+    ? targetFromIntent(intent)
+    : req && !req.tapsettle
+      ? {
+          intentId: null,
+          merchant: req.recipient,
+          mint: req.mint,
+          amountAtomic: req.amountAtomic,
+          decimals: req.decimals,
+          reference: req.references[0] ?? null,
+          memo: req.memo ?? 'tapsettle',
+        }
+      : null
+  const asset = intent?.settlementAsset ?? req?.asset ?? 'USDC'
+  const fiat = intent?.fiat ?? settings.fiat
+  const fx = useFx(fiat)
+  const tokenAmount = target ? Number(target.amountAtomic) / 10 ** target.decimals : 0
+  const targetUsd = fx.data ? tokenAmount * fx.data.pricesUsd[asset] : null
+  const fiatDisplay =
+    intent?.fiatDisplay ??
+    (fx.data
+      ? `≈ ${new Intl.NumberFormat('en', { style: 'currency', currency: fiat, currencyDisplay: 'narrowSymbol' }).format(tokenAmount * fx.data.prices[asset])}`
+      : '')
+
+  const payer = wallet.address ?? (demo ? DEMO_PAYER : null)
+  const isDemoPayer = demo && payer === DEMO_PAYER
+
+  const payableQ = useQuery({
+    queryKey: ['payable', payer, target?.mint, Math.round((targetUsd ?? 0) * 100), demo],
+    enabled: !!payer && !!target && targetUsd !== null && !!guard && !guard.blocked,
+    queryFn: () =>
+      demo
+        ? Promise.resolve(demoPayableTokens(targetUsd!, fx.data!.pricesUsd.SOL, fx.data!.pricesUsd.SKR))
+        : api.payableTokens(payer!, targetUsd!, target!.mint),
+    staleTime: 30_000,
+  })
+
+  const [chosenMint, setChosenMint] = useState<string | null>(null)
+  const allTokens = payableQ.data ? [...payableQ.data.buckets.profit, ...payableQ.data.buckets.ready] : []
+  const defaultToken = payableQ.data?.featured?.coversTarget
+    ? payableQ.data.featured
+    : (allTokens.find((t) => t.isSettlementAsset && t.coversTarget) ?? allTokens.find((t) => t.coversTarget) ?? null)
+  const token: PayableToken | null = allTokens.find((t) => t.mint === chosenMint) ?? defaultToken
+  const isDirect = !!token && (token.isSettlementAsset || token.mint === target?.mint)
+  const isExternal = !!req && !req.tapsettle
+
+  const quoteQ = useQuery({
+    queryKey: ['quote', intent?.intentId, token?.mint, payer, demo],
+    enabled: !!intent && !!token && !isDirect && !!payer && intent.status === 'open',
+    queryFn: async (): Promise<QuoteLock> => {
+      if (demo || intent!.cluster === 'devnet') {
+        const inUsd = targetUsd! * 1.003
+        return {
+          intentId: intent!.intentId,
+          requestId: 'demo',
+          transaction: '',
+          inputMint: token!.mint,
+          inAmount: '0',
+          inAmountUi: String(inUsd / token!.priceUsd),
+          inAmountUsd: inUsd,
+          outAmountMin: intent!.tokenAmountAtomic,
+          outAmountTarget: intent!.tokenAmountAtomic,
+          overshootBps: 30,
+          priceImpactPct: 0.0005,
+          slippageBps: 50,
+          gasless: false,
+          router: 'demo',
+          referralFeeBps: 0,
+          lockExpiresAt: Date.now() + 30_000,
+          attribution: '',
+        }
+      }
+      return api.lockQuote({ intentId: intent!.intentId, inputMint: token!.mint, taker: payer! })
+    },
+    staleTime: 20_000,
+    refetchInterval: 25_000,
+    retry: false,
+  })
+  const quote = quoteQ.data ?? null
+
+  const solQ = useSolBalance(payer, cluster, demo)
+
+  const costQ = useQuery({
+    queryKey: ['cost', isDirect, target?.merchant, target?.mint, cluster, quote?.gasless, demo],
+    enabled: !!target && !!token && (isDirect || !!quote),
+    queryFn: async () => {
+      if (isDirect)
+        return demo ? 5_000n : directTransferCost({ merchant: target!.merchant, mint: target!.mint, cluster })
+      if (quote!.gasless) return 0n
+      // Swap: fees + a possible new token account for the merchant (worst case), live rent.
+      const rent = await rpcFor(cluster).getMinimumBalanceForRentExemption(165n).send()
+      return 15_000n + rent
+    },
+  })
+
+  const payLamports =
+    !isDirect && token && (token.mint === NATIVE_SOL || token.mint === WSOL_MINT) && quote ? BigInt(quote.inAmount) : 0n
+  const shortLamports =
+    solQ.data !== undefined && costQ.data !== undefined
+      ? shortfallFor({
+          solLamports: solQ.data,
+          payLamports,
+          feeLamports: costQ.data,
+          gasless: !isDirect && !!quote?.gasless,
+        })
+      : 0n
+
+  const reclaimQ = useQuery({
+    queryKey: ['reclaim', payer, cluster, demo],
+    enabled: !!payer && shortLamports > 0n && !!fx.data,
+    queryFn: () => loadReclaimOptions({ owner: payer!, cluster, demo, solUsd: fx.data!.pricesUsd.SOL }),
+    staleTime: 60_000,
+  })
+  const [forced, setForced] = useState<Set<string>>(new Set())
+  const plan: ReclaimPlan | null = useMemo(
+    () =>
+      reclaimQ.data && shortLamports > 0n
+        ? planReclaim({ options: reclaimQ.data.options, needLamports: shortLamports, forcedIds: forced })
+        : null,
+    [reclaimQ.data, shortLamports, forced],
+  )
+
+  const [steps, setSteps] = useState<{ label: string; state: StepState }[]>([])
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState<string | null>(null)
+  const [result, setResult] = useState<PayResult | null>(null)
+
+  const canPay =
+    !!target &&
+    !!token &&
+    !!payer &&
+    !!guard &&
+    !guard.blocked &&
+    (isDirect || !!quote) &&
+    (shortLamports === 0n || !!plan?.covered) &&
+    !paying &&
+    !(isExternal && !isDirect)
+
+  const pay = async () => {
+    if (!target || !token || !payer) return
+    setPayError(null)
+    setPaying(true)
+    const reclaim = plan?.selected ?? []
+    const labels = [
+      ...(reclaim.length ? ['Recovering trapped SOL'] : []),
+      'Approve in your wallet',
+      'Paying the merchant',
+      'Verified on-chain',
+    ]
+    const st = labels.map((label) => ({ label, state: 'todo' as StepState }))
+    const set = (i: number, state: StepState) => {
+      st[i] = { ...st[i]!, state }
+      setSteps([...st])
+    }
+    setSteps([...st])
+    const profitUsedUsd =
+      token.bucket === 'profit' && token.profitRatio
+        ? (isDirect ? (targetUsd ?? 0) : (quote?.inAmountUsd ?? 0)) * token.profitRatio
+        : null
+    try {
+      let signature: string | null = null
+      let confirming = false
+      const lifetime = await latestLifetime(cluster)
+      const recovered = plan?.netLamports && reclaim.length ? plan.netLamports : 0n
+
+      if (demo) {
+        // Real signature from a connected wallet (devnet memo, signed only), then the demo settles.
+        set(0, 'doing')
+        if (!isDemoPayer)
+          await signTransactions([await demoSignatureWire(payer, lifetime, `TapSettle demo ${fiatDisplay}`)])
+        for (let i = 0; i < st.length - 1; i++) set(i, 'done')
+        set(st.length - 1, 'doing')
+        if (intent?.demo) await api.demoSettle(intent.intentId)
+        set(st.length - 1, 'done')
+      } else if (isDirect) {
+        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime) : []
+        const paymentTx = await directTransferWire({ payer, target, lifetime })
+        set(0, 'doing')
+        if (!target.intentId) {
+          // Third-party Solana Pay code: no TapSettle request to verify against.
+          const [sigs = []] = await walletPort.transact([
+            {
+              method: 'signAndSendTransactions',
+              payloads: [...wires, paymentTx],
+              options: { commitment: 'confirmed', waitForCommitmentToSendNextTransaction: true },
+            },
+          ])
+          st.forEach((_, i) => set(i, 'done'))
+          signature = sigs.length ? getBase58Decoder().decode(sigs[sigs.length - 1]!) : null
+        } else {
+          const out = await payDirect({
+            api,
+            wallet: walletPort,
+            intentId: target.intentId,
+            reclaimTxs: wires,
+            paymentTx,
+          })
+          for (let i = 0; i < st.length - 1; i++) set(i, 'done')
+          set(st.length - 1, out.confirming ? 'doing' : 'done')
+          signature = out.signature
+          confirming = out.confirming
+        }
+      } else {
+        let q = quote!
+        if (q.lockExpiresAt < Date.now() + 3_000)
+          q = await api.lockQuote({ intentId: intent!.intentId, inputMint: token.mint, taker: payer })
+        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime) : []
+        set(0, 'doing')
+        const out = await paySwap({
+          api,
+          wallet: walletPort,
+          intentId: intent!.intentId,
+          taker: payer,
+          quote: q,
+          reclaimTxs: wires,
+          waitForReclaim: async (sigs) => {
+            set(0, 'done')
+            set(1, 'done')
+            await waitForConfirmed(sigs, cluster)
+          },
+        })
+        for (let i = 0; i < st.length - 1; i++) set(i, 'done')
+        set(st.length - 1, out.confirming ? 'doing' : 'done')
+        signature = out.signature
+        confirming = out.confirming
+      }
+
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      addReceipt({
+        kind: 'paid',
+        at: Date.now(),
+        cluster,
+        demo,
+        fiat: intent?.fiat ?? null,
+        fiatAmount: intent?.fiatAmount ?? null,
+        counterparty: intent?.merchant.label ?? externalQ.data?.label ?? shortAddress(target.merchant),
+        tokenLabel: isDirect ? formatToken(tokenAmount, asset) : formatToken(quote?.inAmountUi ?? '0', token.symbol),
+        signature,
+        recoveredLamports: recovered.toString(),
+        profitUsedUsd,
+        profitToken: profitUsedUsd ? token.symbol : null,
+      })
+      setResult({ signature, confirming, recoveredLamports: recovered, profitUsedUsd })
+    } catch (e) {
+      const idx = st.findIndex((x) => x.state === 'doing')
+      if (idx >= 0) set(idx, 'error')
+      const m = friendlyError(e)
+      setPayError(m)
+      if (!m) setSteps([]) // cancelled: back to the checkout
+      if (e instanceof ApiError && e.code === 'price_moved') void quoteQ.refetch()
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  return {
+    parseError: parsed.error,
+    req,
+    intent,
+    intentLoading: intentQ.isLoading,
+    externalIdentity: externalQ.data ?? null,
+    guard,
+    target,
+    asset,
+    fiat,
+    fiatDisplay,
+    tokenAmount,
+    targetUsd,
+    payer,
+    isDemoPayer,
+    demo,
+    cluster,
+    payable: payableQ.data ?? null,
+    payableLoading: payableQ.isLoading,
+    payableError: payableQ.error ? friendlyError(payableQ.error) : null,
+    token,
+    setChosenMint,
+    isDirect,
+    isExternal,
+    quote,
+    quoteLoading: quoteQ.isFetching && !quote,
+    quoteError: quoteQ.error ? friendlyError(quoteQ.error) : null,
+    solLamports: solQ.data ?? null,
+    shortLamports,
+    reclaim: reclaimQ.data ?? null,
+    reclaimLoading: reclaimQ.isLoading && shortLamports > 0n,
+    plan,
+    forced,
+    toggleForced: (id: string) =>
+      setForced((f) => {
+        const n = new Set(f)
+        if (n.has(id)) n.delete(id)
+        else n.add(id)
+        return n
+      }),
+    solUsd: fx.data?.pricesUsd.SOL ?? null,
+    canPay,
+    pay,
+    paying,
+    steps,
+    payError,
+    result,
+  }
+}
+
+export type Checkout = ReturnType<typeof useCheckout>

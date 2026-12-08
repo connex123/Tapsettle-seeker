@@ -1,0 +1,29 @@
+{
+ "data": {
+  "id": "solana_DwqSMh7ooJp6qcFNumDEAvb69xAKMbutQoiAvNEpAPmU",
+  "type": "token",
+  "attributes": {
+   "address": "DwqSMh7ooJp6qcFNumDEAvb69xAKMbutQoiAvNEpAPmU",
+   "name": "Seeker",
+   "symbol": "SKR",
+   "decimals": 6,
+   "image_url": "https://assets.geckoterminal.com/ksaysuq741jaqoi68wqfcj2113dw",
+   "coingecko_coin_id": null,
+   "total_supply": "999999999999179900.0",
+   "normalized_total_supply": "999999999999.18",
+   "price_usd": null,
+   "fdv_usd": null,
+   "total_reserve_in_usd": "11799.0165165051511011561408",
+   "volume_usd": {
+    "h24": "0.0"
+   },
+   "market_cap_usd": null
+  },
+  "relationships": {
+   "top_pools": {
+    "data": []
+   }
+  }
+ },
+ "included": []
+}

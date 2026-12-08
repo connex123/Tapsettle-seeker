@@ -1,6 +1,9 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig } from 'vitest/config'
 
-// Pure-TypeScript unit tests only (planner, URI codec, math). No React Native runtime.
+// Pure-TypeScript unit tests only (planner, URI codec, builders). No React Native runtime.
 export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: { include: ['tests/**/*.test.ts'], environment: 'node' },
 })

@@ -6,7 +6,7 @@ Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and get USD
 > Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon. 🚧 Work in progress.
 
 - 📄 Spec: [`TAPSETTLE_GROKBOT_MASTER.md`](TAPSETTLE_GROKBOT_MASTER.md) · Build plan: [`TAPSETTLE_PLAN.md`](TAPSETTLE_PLAN.md)
-- 📦 APK download: _GitHub Releases (coming soon)_
+- 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/tapsettle-seeker](https://connex123.github.io/tapsettle-seeker)
 
 ## Repo layout
 
@@ -32,10 +32,70 @@ npm install && npm run android
 Tests: `npm test` at the repo root runs both apps' unit tests.
 
 ## How CoinGecko API is used
-_Coming in Phase 1._
+
+Every CoinGecko call happens in `apps/api`, against `https://pro-api.coingecko.com/api/v3` with the `x-cg-pro-api-key` header. The mobile app never sees the key; CI greps the APK to prove it.
+
+| Feature in the app | CoinGecko endpoint | Cache |
+|---|---|---|
+| **Pay in your own currency**: ₦15,000 → exact USDC/SKR | `/simple/price` (USDC + SOL in 8 fiats) + `/onchain/simple/networks/solana/token_price/{SKR}` | 30 s / 15 s |
+| **Pay From Profits** token picker | `/onchain/wallets/{addr}/balances` + `/onchain/wallets/{addr}/pnl` | 30 s / 60 s |
+| **Scam & impostor guard** (fake "SKR" with fake liquidity is blocked) | `/onchain/networks/solana/tokens/{mint}/info` (GT score, honeypot, mint/freeze authority) + `/tokens/{mint}?include=top_pools` (reserve) | 5 min / 60 s |
+| **Burn Safety Oracle**: which dust is safe to close for rent | Same token info + pools; unindexed tokens are never auto-selected | 5 min |
+| **Exact-out swap sizing** (first Jupiter guess) | `/onchain/simple/networks/solana/token_price/{a,b}` | 15 s |
+| **Live prices on screen** | **WebSocket** `wss://stream.coingecko.com/v1` channel `OnchainSimpleTokenPrice`, fanned out to phones over SSE | live |
+
+Quota discipline: **one** WebSocket for all users (ref-counted subscriptions, ≤100 tokens, sleeps after 15 min idle, REST fallback every 15 s if it drops), stale-while-revalidate caching with in-flight de-duplication, an hourly call budget, and `Retry-After`-aware back-off. `GET /health` shows live call counts.
+
+Every screen with prices, PnL or safety verdicts shows **"Market & safety data powered by CoinGecko"**.
+
+## Backend API (`apps/api`)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/fx?fiat=NGN`, `GET /api/fx/convert` | Settlement asset prices in local fiat |
+| `GET /api/wallet/:addr/payable-tokens?targetUsd=` | Profit / ready / blocked buckets with reasons |
+| `POST /api/shortfall/evaluate-burn-candidates` | `SAFE_TO_BURN` / `UNINDEXED_MANUAL_ONLY` / `PROTECTED_DO_NOT_BURN` |
+| `POST /api/intents` → `GET /api/intents/:id/stream` | Merchant payment request (Solana Pay URI with `reference`) and live Paid ✓ over SSE |
+| `POST /api/intents/:id/claim` | Payer reports a signature; **verified on-chain** (reference + merchant balance delta) |
+| `POST /api/quote/lock` → `POST /api/quote/execute` | Jupiter v2 exact-output emulation (merchant receives ≥ the bill), then execute + verify |
+| `GET /api/identity/resolve/:handle`, `/reverse/:addr` | `.skr` names + Seeker Genesis Token badge |
+| `POST /api/siws/nonce`, `/api/siws/verify`, `GET /api/session` | Sign-In With Solana, server-verified, SGT-gated merchant badge |
+| `GET /api/stream/prices?mints=` | Live CoinGecko prices over SSE |
+
+Any Solana Pay wallet (Phantom, Solflare…) can pay a TapSettle QR. The backend spots the `reference` key on-chain, so the merchant still gets Paid ✓.
+
+### Deploy
+
+```bash
+cd apps/api && docker build -t tapsettle-api .
+docker run -p 8787:8787 -e COINGECKO_API_KEY=... tapsettle-api
+```
+
+Optional env: `JUPITER_API_KEY`, `SOLANA_MAINNET_RPC_URL`, `SESSION_SECRET`, `JUPITER_REFERRAL_ACCOUNT` (see `apps/api/.env.example`).
 
 ## How Solana Mobile is used
-_Coming in Phase 1–3._
+
+TapSettle is a native Android app (Expo dev build, not a web wrapper) built for the Seeker.
+
+| Feature | How |
+|---|---|
+| **Wallet** | `@solana-mobile/seeker-connect-react-native` (Mobile Wallet Adapter under the hood). Connect once; later requests reuse the cached authorization. Shortfall Cover sends the reclaim transactions and the payment in **one** `transact` session, so the payer approves once. |
+| **Sign in with Solana** | The server issues a single-use nonce, the wallet signs a SIWS message, and the server verifies it before minting a session. |
+| **Seeker Genesis Token** | After SIWS, the backend checks the wallet holds an SGT (Token-2022, mint authority and group verified) and shows a Seeker badge on the merchant's charge screen. |
+| **`.skr` names** | Shown in place of raw addresses on the profile and at checkout (resolved server-side). |
+| **Payments** | Solana Pay URIs over QR (camera) and NFC tags, with a `reference` key and a `tapsettle:` memo. The merchant screen flips to Paid over SSE once the backend verifies the transfer on-chain. |
+| **Rent recovery** | Live `getMinimumBalanceForRentExemption` for every account size. Closes empty accounts and runs `WithdrawExcessLamports` on legacy over-funded accounts. Never touches NFTs, wSOL balances, frozen or unindexed tokens, or Token-2022 accounts with withheld fees. |
+| **Android integration** | Launcher shortcuts (Pay / Charge / Recover SOL) and a Quick Settings "TapSettle Charge" tile (`plugins/with-shortcuts-tile.js`), haptics, and local notifications. |
+| **Demo Mode** | Devnet only: sample holdings, live prices and live rent, plus a server-side simulated payer, so judges can try the full loop without funds. |
+
+### Build the APK
+
+```bash
+cd apps/mobile && npm ci && npx expo prebuild -p android
+cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+Set `EXPO_PUBLIC_API_BASE_URL` (see `apps/mobile/.env.example`) to point the app at your backend. The app holds no API keys.
 
 ---
 Market & safety data powered by CoinGecko.

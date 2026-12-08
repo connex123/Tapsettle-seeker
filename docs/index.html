@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TapSettle — tap or scan to pay with any token on Solana Seeker</title>
+<meta name="description" content="Merchants charge in their own currency and get USDC or SKR. Payers spend tokens they're in profit on, and TapSettle covers small shortfalls from trapped rent.">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --ink:#0F172A; --muted:#64748B; --line:#E2E8F0; --canvas:#F8FAFC; --ok:#059669; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--canvas); }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display:flex; align-items:center; gap:14px; }
+  header img { width:56px; height:56px; border-radius:14px; }
+  h1 { font-size: 2.1rem; line-height:1.15; margin: 28px 0 10px; letter-spacing:-0.02em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 12px; }
+  p.lead { color: var(--muted); font-size: 1.1rem; margin: 0 0 24px; }
+  .cta { display:flex; flex-wrap:wrap; gap:10px; }
+  a.btn { display:inline-block; padding: 12px 18px; border-radius: 12px; text-decoration:none; font-weight:600; }
+  a.primary { background: var(--ink); color:#fff; }
+  a.secondary { border:1px solid var(--line); color: var(--ink); background:#fff; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .card b { display:block; margin-bottom:4px; }
+  .card span { color: var(--muted); font-size: .95rem; }
+  ol { padding-left: 1.2rem; } li { margin: 6px 0; }
+  footer { margin-top: 48px; color: var(--muted); font-size: .9rem; border-top:1px solid var(--line); padding-top: 16px; }
+  code { background:#EEF2F7; padding: 1px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt="TapSettle icon"><strong style="font-size:1.25rem">TapSettle</strong></header>
+
+  <h1>Tap or scan to pay with any token, on Solana Seeker.</h1>
+  <p class="lead">Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and receive USDC or SKR. Payers spend tokens they're in profit on. If they're a little short, TapSettle covers the gap by recovering SOL trapped in wallet clutter.</p>
+
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/connex123/Tapsettle-seeker/releases/latest">Download the Android APK</a>
+    <a class="btn secondary" href="https://github.com/connex123/Tapsettle-seeker">Source on GitHub</a>
+  </div>
+
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><b>Charge in your currency</b><span>A point-of-sale keypad with a 30-second FX lock, a QR code and live "Paid" confirmation on-chain.</span></div>
+    <div class="card"><b>Pay with profits</b><span>Choose a token you're up on. The receipt shows how much of your profit you spent.</span></div>
+    <div class="card"><b>Shortfall Cover</b><span>Short on SOL for fees? Close empty token accounts and withdraw excess rent in the same flow, priced with live rent.</span></div>
+    <div class="card"><b>Trapped-SOL scan</b><span>On first connect TapSettle shows how much SOL your wallet can safely recover.</span></div>
+    <div class="card"><b>QR-swap guard</b><span>Payment requests are checked against the merchant's signed intent, so a swapped sticker gets blocked.</span></div>
+    <div class="card"><b>Seeker-native</b><span>Seeker Connect wallet, Seeker Genesis Token badge, <code>.skr</code> names, launcher shortcuts and a Quick Settings tile.</span></div>
+  </div>
+
+  <h2>Judges: try it in 60 seconds</h2>
+  <ol>
+    <li>Install the APK on a Seeker or any Android phone.</li>
+    <li>On the welcome screen, tap <b>Try the demo</b>. Demo Mode runs on devnet with sample balances and live prices.</li>
+    <li>On <b>Receive</b>, enter an amount and tap <b>Simulate payer on this phone</b> to watch the full pay-and-confirm loop.</li>
+  </ol>
+
+  <footer>
+    Market &amp; safety data powered by CoinGecko. Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon.
+  </footer>
+</main>
+</body>
+</html>

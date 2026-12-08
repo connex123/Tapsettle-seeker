@@ -1,0 +1,281 @@
+import { randomBytes } from 'node:crypto'
+
+import {
+  createNoopSigner,
+  getAddressDecoder,
+  getBase58Decoder,
+  getTransactionDecoder,
+  getCompiledTransactionMessageDecoder,
+  type Blockhash,
+} from '@solana/kit'
+import { describe, expect, it } from 'vitest'
+
+import { buildDirectTransfer } from '../src/features/pay/direct'
+import { payDirect, paySwap, type WalletPort } from '../src/features/pay/flow'
+import { checkAgainstIntent } from '../src/features/pay/guard'
+import { parsePaymentUri, UriError } from '../src/features/pay/uri'
+import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
+import { createApi, type IntentView } from '../src/lib/api'
+import { SKR_MINT, USDC_MINT } from '../src/lib/constants'
+
+const addr = () => getAddressDecoder().decode(randomBytes(32))
+const MERCHANT = addr()
+const PAYER = addr()
+const REF = addr()
+const lifetime = { blockhash: addr() as unknown as Blockhash, lastValidBlockHeight: 100n }
+
+// The exact URI shape apps/api emits.
+const URI = `solana:${MERCHANT}?amount=10.971088&spl-token=${USDC_MINT}&reference=${REF}&label=ada.skr&message=%E2%82%A615%2C000%20%C2%B7%20TapSettle&memo=tapsettle%3ANGN%3A15000%3AMjHFVsN6N6BNunDn14Ka9k`
+
+function intent(p: Partial<IntentView> = {}): IntentView {
+  return {
+    intentId: 'MjHFVsN6N6BNunDn14Ka9k',
+    status: 'open',
+    reference: REF,
+    cluster: 'mainnet',
+    merchant: {
+      address: MERCHANT,
+      skr: 'ada.skr',
+      sgt: { verified: true, memberNumber: 4821, devPreview: false },
+      label: 'ada.skr',
+    },
+    label: 'ada.skr',
+    settlementAsset: 'USDC',
+    settlementMint: USDC_MINT,
+    decimals: 6,
+    tokenAmount: '10.971088',
+    tokenAmountAtomic: '10971088',
+    fiat: 'NGN',
+    fiatAmount: '15000',
+    fiatDisplay: '₦15,000',
+    uri: URI,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 600_000,
+    quoteExpiresAt: Date.now() + 30_000,
+    signature: null,
+    payer: null,
+    paidAt: null,
+    attribution: 'Market & safety data powered by CoinGecko',
+    ...p,
+  }
+}
+
+describe('parsePaymentUri', () => {
+  it('parses a TapSettle QR', () => {
+    const r = parsePaymentUri(URI)
+    expect(r).toMatchObject({
+      recipient: MERCHANT,
+      amount: '10.971088',
+      amountAtomic: 10_971_088n,
+      asset: 'USDC',
+      cluster: 'mainnet',
+      references: [REF],
+      label: 'ada.skr',
+      message: '₦15,000 · TapSettle',
+      tapsettle: { fiat: 'NGN', fiatAmount: '15000', intentId: 'MjHFVsN6N6BNunDn14Ka9k' },
+    })
+  })
+
+  it('accepts plain Solana Pay codes from other apps as external requests', () => {
+    const r = parsePaymentUri(`solana:${MERCHANT}?amount=1.5&spl-token=${SKR_MINT}`)
+    expect(r.tapsettle).toBeNull()
+    expect(r.amountAtomic).toBe(1_500_000n)
+    expect(checkAgainstIntent(r, null)).toEqual({ blocked: false, issues: [], external: true })
+  })
+
+  it.each([
+    ['https://example.com', 'not_solana_pay'],
+    ['solana:https%3A%2F%2Fevil.example%2Fpay', 'transaction_request'],
+    ['solana:https://evil.example/pay', 'transaction_request'],
+    ['solana:notanaddress?amount=1&spl-token=' + USDC_MINT, 'bad_recipient'],
+    [`solana:${MERCHANT}?spl-token=${USDC_MINT}`, 'missing_amount'],
+    [`solana:${MERCHANT}?amount=1e3&spl-token=${USDC_MINT}`, 'bad_amount'],
+    [`solana:${MERCHANT}?amount=-1&spl-token=${USDC_MINT}`, 'bad_amount'],
+    [`solana:${MERCHANT}?amount=0&spl-token=${USDC_MINT}`, 'bad_amount'],
+    [`solana:${MERCHANT}?amount=1.0000001&spl-token=${USDC_MINT}`, 'bad_amount'],
+    [`solana:${MERCHANT}?amount=1`, 'unsupported_token'],
+    [`solana:${MERCHANT}?amount=1&spl-token=${addr()}`, 'unsupported_token'],
+    [`solana:${MERCHANT}?amount=1&spl-token=${USDC_MINT}&reference=zz`, 'bad_reference'],
+  ])('rejects %s', (uri, code) => {
+    expect(() => parsePaymentUri(uri)).toThrow(UriError)
+    try {
+      parsePaymentUri(uri)
+    } catch (e) {
+      expect((e as UriError).code).toBe(code)
+    }
+  })
+
+  it('ignores a forged tapsettle memo with an unsupported fiat', () => {
+    expect(parsePaymentUri(URI.replace('NGN', 'XXX')).tapsettle).toBeNull()
+  })
+})
+
+describe('A3 QR-swap guard', () => {
+  it('passes a genuine QR', () => {
+    expect(checkAgainstIntent(parsePaymentUri(URI), intent())).toEqual({ blocked: false, issues: [], external: false })
+  })
+
+  it('blocks a sticker that swapped the payout address but kept the request id', () => {
+    const attacker = addr()
+    const r = checkAgainstIntent(parsePaymentUri(URI.replace(MERCHANT, attacker)), intent())
+    expect(r.blocked).toBe(true)
+    expect(r.issues).toContain('recipient_mismatch')
+  })
+
+  it('blocks inflated amounts, other tokens, wrong references and dead requests', () => {
+    const req = parsePaymentUri(URI)
+    expect(checkAgainstIntent({ ...req, amountAtomic: 20_000_000n }, intent()).issues).toEqual(['amount_mismatch'])
+    expect(checkAgainstIntent(req, intent({ settlementMint: SKR_MINT })).issues).toEqual(['token_mismatch'])
+    expect(checkAgainstIntent(req, intent({ reference: addr() })).issues).toEqual(['reference_mismatch'])
+    expect(checkAgainstIntent(req, intent({ status: 'paid' })).issues).toEqual(['request_not_open'])
+    expect(checkAgainstIntent(req, intent({ expiresAt: Date.now() - 1 })).issues).toEqual(['request_expired'])
+    expect(checkAgainstIntent(req, null).blocked).toBe(true)
+  })
+})
+
+describe('direct transfer (path A)', () => {
+  it('creates the merchant ATA, transfers checked with the reference key, adds the memo', async () => {
+    const payer = createNoopSigner(PAYER as never)
+    const ixs = await buildDirectTransfer({
+      payer,
+      merchant: MERCHANT,
+      mint: USDC_MINT,
+      amountAtomic: 10_971_088n,
+      decimals: 6,
+      reference: REF,
+      memo: 'tapsettle:MjHFVsN6N6BNunDn14Ka9k',
+    })
+    expect(ixs).toHaveLength(3)
+    const transfer = ixs[1]!
+    expect(transfer.accounts!.at(-1)).toEqual({ address: REF, role: 0 })
+    expect(transfer.data![0]).toBe(12) // TransferChecked
+    const wire = compileToWire(ixs, PAYER as never, lifetime)
+    const msg = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
+    expect(msg.staticAccounts).toContain(REF)
+    expect(msg.staticAccounts[0]).toBe(PAYER)
+  })
+})
+
+function fakeSignedWire(signers: string[]): Uint8Array {
+  // A wire tx whose signer set is `signers` (first = fee payer); signatures filled with 7s.
+  const payer = createNoopSigner(signers[0] as never)
+  const others = signers.slice(1).map((s) => createNoopSigner(s as never))
+  const ix = {
+    programAddress: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr' as never,
+    accounts: [payer, ...others].map((s) => ({ address: s.address, role: 2 as const, signer: s })),
+    data: new Uint8Array([104, 105]),
+  }
+  const wire = compileToWire([ix as never], payer.address, lifetime)
+  for (let i = 0; i < 64 * signers.length; i++) wire[1 + i] = 7
+  return wire
+}
+
+describe('Jupiter swap transaction checks', () => {
+  it('accepts a gasless RFQ tx signed by taker + maker and rejects foreign ones', () => {
+    const maker = addr()
+    const tx = toBase64(fakeSignedWire([maker, PAYER]))
+    expect(inspectJupiterTransaction(tx, PAYER)).toMatchObject({ signers: [maker, PAYER], feePayer: maker })
+    expect(() => inspectJupiterTransaction(tx, addr())).toThrow(/not for this wallet/)
+    expect(() => inspectJupiterTransaction(toBase64(fakeSignedWire([maker, PAYER, addr()])), PAYER)).toThrow(
+      /unexpected signers/,
+    )
+  })
+
+  it('reads the first signature', () => {
+    expect(firstSignature(fakeSignedWire([PAYER]))).toBe(getBase58Decoder().decode(new Uint8Array(64).fill(7)))
+  })
+})
+
+function fakeBackend(handlers: Record<string, (body: unknown) => unknown>) {
+  const calls: { path: string; body: unknown }[] = []
+  const impl = (async (url: string, init?: RequestInit) => {
+    const path = new URL(url).pathname
+    const body = init?.body ? JSON.parse(init.body as string) : undefined
+    calls.push({ path, body })
+    const h = Object.entries(handlers).find(([k]) => path.endsWith(k))
+    if (!h) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'x' } }), { status: 404 })
+    return new Response(JSON.stringify(h[1](body)), { status: 200 })
+  }) as typeof fetch
+  return { api: createApi('https://api.test', impl), calls }
+}
+
+describe('payment flows', () => {
+  const sigBytes = (n: number) => new Uint8Array(64).fill(n)
+
+  it('direct: one wallet launch sends reclaim + payment in order, then claims the payment signature', async () => {
+    const { api, calls } = fakeBackend({ '/claim': () => intent({ status: 'paid' }) })
+    const seen: unknown[] = []
+    const wallet: WalletPort = {
+      transact: async (reqs) => {
+        seen.push(reqs)
+        return [[sigBytes(1), sigBytes(2)]]
+      },
+    }
+    const out = await payDirect({
+      api,
+      wallet,
+      intentId: 'abc',
+      reclaimTxs: [new Uint8Array([1])],
+      paymentTx: new Uint8Array([2]),
+    })
+    expect(seen).toHaveLength(1)
+    expect(
+      (seen[0] as { method: string; options: { waitForCommitmentToSendNextTransaction: boolean } }[])[0],
+    ).toMatchObject({
+      method: 'signAndSendTransactions',
+      options: { waitForCommitmentToSendNextTransaction: true },
+    })
+    expect(out.signature).toBe(getBase58Decoder().decode(sigBytes(2)))
+    expect(out.reclaimSignatures).toEqual([getBase58Decoder().decode(sigBytes(1))])
+    expect(calls[0]).toEqual({ path: '/api/intents/abc/claim', body: { signature: out.signature } })
+    expect(out.status).toBe('paid')
+  })
+
+  it('swap: reclaim first, then sign Jupiter tx, wait for reclaim, execute via backend', async () => {
+    const maker = addr()
+    const order: string[] = []
+    const { api, calls } = fakeBackend({
+      '/api/quote/execute': () => {
+        order.push('execute')
+        return { ...intent({ status: 'paid' }), signature: 'SIG', verified: true, reason: null }
+      },
+    })
+    const wallet: WalletPort = {
+      transact: async (reqs) => {
+        order.push(reqs.map((r) => r.method).join('+'))
+        return [[sigBytes(3)], [fakeSignedWire([maker, PAYER])]]
+      },
+    }
+    const quote = { requestId: 'req-1', transaction: toBase64(fakeSignedWire([maker, PAYER])) } as never
+    const out = await paySwap({
+      api,
+      wallet,
+      intentId: 'abc',
+      taker: PAYER,
+      quote,
+      reclaimTxs: [new Uint8Array([1])],
+      waitForReclaim: async () => {
+        order.push('waited')
+      },
+    })
+    expect(order).toEqual(['signAndSendTransactions+signTransactions', 'waited', 'execute'])
+    expect(calls[0]!.body).toMatchObject({ intentId: 'abc', requestId: 'req-1' })
+    expect(out).toMatchObject({ status: 'paid', signature: 'SIG', confirming: false })
+  })
+
+  it('surfaces backend errors with their codes', async () => {
+    const impl = (async () =>
+      new Response(JSON.stringify({ error: { code: 'price_moved', message: 'Price moved' } }), {
+        status: 409,
+      })) as unknown as typeof fetch
+    const api = createApi('https://api.test', impl)
+    await expect(api.lockQuote({ intentId: 'a', inputMint: USDC_MINT, taker: PAYER })).rejects.toMatchObject({
+      status: 409,
+      code: 'price_moved',
+    })
+    const offline = createApi('https://api.test', (async () => {
+      throw new TypeError('net')
+    }) as unknown as typeof fetch)
+    await expect(offline.fx('NGN')).rejects.toMatchObject({ code: 'offline' })
+  })
+})

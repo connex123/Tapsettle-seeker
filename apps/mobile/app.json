@@ -7,9 +7,7 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW"
-      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "com.tapsettle.seeker",
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -17,7 +15,8 @@
         "android.permission.NFC",
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
-      ]
+      ],
+      "versionCode": 3
     },
     "experiments": {
       "reactCompiler": true,
@@ -49,14 +48,35 @@
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "TapSettle uses the camera to scan payment QR codes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "TapSettle reads NFC payment tags."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0F172A"
+        }
+      ],
+      "./plugins/with-shortcuts-tile"
     ],
     "scheme": "tapsettle",
     "slug": "tapsettle",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"
-    }
+    },
+    "version": "0.3.0"
   }
 }
