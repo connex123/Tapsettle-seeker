@@ -1,0 +1,54 @@
+{
+ "data": {
+  "id": "solana_DwqSMh7ooJp6qcFNumDEAvb69xAKMbutQoiAvNEpAPmU",
+  "type": "token",
+  "attributes": {
+   "address": "DwqSMh7ooJp6qcFNumDEAvb69xAKMbutQoiAvNEpAPmU",
+   "name": "Seeker",
+   "symbol": "SKR",
+   "decimals": 6,
+   "image_url": "https://assets.geckoterminal.com/ksaysuq741jaqoi68wqfcj2113dw",
+   "image": {
+    "thumb": "https://assets.geckoterminal.com/h8ru692w4his5nv3lrlxv433ojt7",
+    "small": "https://assets.geckoterminal.com/vybqwxbf23ae77ngi0domxtqi56t",
+    "large": "https://assets.geckoterminal.com/ksaysuq741jaqoi68wqfcj2113dw"
+   },
+   "banner_image_url": null,
+   "coingecko_coin_id": null,
+   "websites": [],
+   "discord_url": null,
+   "farcaster_url": null,
+   "zora_url": null,
+   "telegram_handle": null,
+   "twitter_handle": null,
+   "description": null,
+   "gt_score": 42.857142857142854,
+   "gt_score_details": {
+    "pool": 57.143,
+    "transaction": 0.0,
+    "creation": 50.0,
+    "info": 20.0,
+    "holders": 50.0
+   },
+   "gt_verified": false,
+   "categories": [],
+   "gt_category_ids": [],
+   "holders": {
+    "count": 48,
+    "distribution_percentage": {
+     "top_10": "99.998",
+     "11_20": "0.0",
+     "21_40": "0.0",
+     "rest": "0.002"
+    },
+    "last_updated": "2026-12-08T03:24:57Z"
+   },
+   "mint_authority": null,
+   "freeze_authority": null,
+   "is_honeypot": "unknown",
+   "is_nsfw": false,
+   "developer_address": null,
+   "developer_holding_percentage": null
+  }
+ }
+}
