@@ -207,9 +207,7 @@ export function Showcase() {
           value={trappedUsd !== null ? formatUsd(trappedUsd) : 'Rent back'}
           loading={!!owner && reclaim.isLoading}
           caption={
-            trappedUsd !== null
-              ? 'stuck in old token accounts, yours to recover'
-              : 'Get back SOL locked in old token accounts'
+            trappedUsd !== null ? 'in empty token accounts, ready to claim' : 'Get back SOL locked in empty accounts'
           }
           cta="Recover it"
           onPress={() => router.push('/recover')}

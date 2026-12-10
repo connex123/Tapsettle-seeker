@@ -89,7 +89,7 @@
     "userInterfaceStyle": "light",
     "web": {
       "favicon": "./assets/images/favicon.png",
-      "output": "static"
+      "output": "single"
     },
     "version": "0.4.1"
   }
