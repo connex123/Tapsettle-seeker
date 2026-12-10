@@ -5,9 +5,10 @@ import Animated, { useAnimatedProps, useSharedValue, withDelay, withSpring } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
+import { useMoney } from '@/data/hooks'
 import { useTokenSafety } from '@/data/market'
 import type { PayableToken } from '@/lib/api'
-import { formatCompactUsd, formatPct, formatPrice, formatToken, formatUsd } from '@/lib/format'
+import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
 import { feel } from '@/ui/feedback'
 import { Attribution, IconButton, Pill, Row, T, TokenAvatar } from '@/ui/kit'
 import { Skeleton, Enter } from '@/ui/motion'
@@ -96,6 +97,7 @@ function Check({
 export function TokenSheet({ token, onClose }: { token: PayableToken | null; onClose: () => void }) {
   const insets = useSafeAreaInsets()
   const safety = useTokenSafety(token && !token.isCore ? token.mint : null)
+  const money = useMoney()
   useEffect(() => {
     if (token) feel.sheet()
   }, [token])
@@ -130,7 +132,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <View style={{ gap: 2 }}>
                 <T variant="overline">Your balance</T>
-                <Text style={st.big}>{formatUsd(token.valueUsd)}</Text>
+                <Text style={st.big}>{money(token.valueUsd)}</Text>
                 <T variant="small">{formatToken(token.balance, token.symbol)}</T>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 2 }}>
@@ -148,7 +150,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
                   tone={token.pnlUsd >= 0 ? 'profit' : 'red'}
                   icon={token.pnlUsd >= 0 ? 'trending-up' : 'trending-down'}
                 >
-                  {`${token.pnlUsd >= 0 ? '+' : '−'}${formatUsd(Math.abs(token.pnlUsd))}${token.pnlPct !== null ? ` · ${formatPct(token.pnlPct, 1)}` : ''}`}
+                  {`${token.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(token.pnlUsd))}${token.pnlPct !== null ? ` · ${formatPct(token.pnlPct, 1)}` : ''}`}
                 </Pill>
               </Row>
             ) : null}

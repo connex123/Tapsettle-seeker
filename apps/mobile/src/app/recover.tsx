@@ -5,11 +5,11 @@ import { useMemo, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg'
 
-import { useFx } from '@/data/hooks'
+import { useFx, useMoney } from '@/data/hooks'
 import { DEMO_PAYER } from '@/demo/fixtures'
 import { latestLifetime, loadReclaimOptions, planRecoverSafe, reclaimWires } from '@/features/checkout/engine'
 import { friendlyError } from '@/features/checkout/use-checkout'
-import { explorerTx, formatSol, formatUsd, lamportsToSol } from '@/lib/format'
+import { explorerTx, formatSol, lamportsToSol } from '@/lib/format'
 import { addReceipt } from '@/state/receipts'
 import { setDemo, useSettings } from '@/state/settings'
 import { onClusterChanged, useWallet, walletPort } from '@/state/wallet'
@@ -90,6 +90,7 @@ export default function Recover() {
   const net = plan?.netLamports ?? 0n
   const usd = lamportsToSol(net) * solUsd
   const counted = useCountUp(usd, 1100)
+  const money = useMoney()
   const close = () => (router.canGoBack() ? router.back() : router.replace('/profile'))
 
   const recover = async () => {
@@ -169,7 +170,7 @@ export default function Recover() {
           </>
         }
       >
-        {usd > 0 ? <Pill tone="teal" solid icon="cash-outline">{`≈ ${formatUsd(usd)}`}</Pill> : null}
+        {usd > 0 ? <Pill tone="teal" solid icon="cash-outline">{`≈ ${money(usd)}`}</Pill> : null}
       </Celebration>
     )
   }
@@ -226,7 +227,7 @@ export default function Recover() {
               {ready ? (
                 <>
                   <Text style={{ fontFamily: fonts.display, fontSize: 52, letterSpacing: -2, color: colors.tealText }}>
-                    {formatUsd(counted)}
+                    {money(counted)}
                   </Text>
                   <T variant="h3" center>{`trapped in your wallet · ${formatSol(net)}`}</T>
                 </>

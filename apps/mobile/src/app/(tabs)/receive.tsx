@@ -34,7 +34,7 @@ export default function Receive() {
   const settings = useSettings()
   const wallet = useWallet()
   const [amount, setAmount] = useState('0')
-  const [intent, setIntent] = useState<IntentView | null>(null)
+  const [intent, setIntent] = useState<(IntentView & { cancelToken?: string }) | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fx = useFx(settings.fiat)
@@ -83,6 +83,13 @@ export default function Receive() {
         initial={intent}
         demo={settings.demo}
         onDone={() => {
+          setIntent(null)
+          setAmount('0')
+        }}
+        onCancel={() => {
+          // Expire it on the server too, so nobody can pay an abandoned code. Best effort: if the
+          // network is down the request still expires on its own.
+          if (intent.cancelToken) void api.cancelIntent(intent.intentId, intent.cancelToken).catch(() => {})
           setIntent(null)
           setAmount('0')
         }}

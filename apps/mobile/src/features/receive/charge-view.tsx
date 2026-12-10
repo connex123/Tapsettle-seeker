@@ -60,11 +60,14 @@ export function ChargeView({
   initial,
   demo,
   onDone,
+  onCancel,
   onSimulatePayer,
 }: {
   initial: IntentView
   demo: boolean
   onDone: () => void
+  /** Leave an unpaid charge: cancels it on the server so the code stops working. */
+  onCancel?: () => void
   onSimulatePayer: (uri: string) => void
 }) {
   const { intent, setIntent, connected, lost } = useIntentStream(initial)
@@ -160,7 +163,7 @@ export function ChargeView({
     <Screen tabbed aurora="receive" footer={<Attribution />}>
       <Reveal i={0}>
         <Row style={{ justifyContent: 'space-between', paddingTop: space.sm }}>
-          <IconButton icon="chevron-back" label="Back to keypad" onPress={onDone} />
+          <IconButton icon="chevron-back" label="Back to keypad" onPress={onCancel ?? onDone} />
           <NetworkPill demo={demo || !!intent.demo} cluster={intent.cluster} />
         </Row>
       </Reveal>
@@ -277,7 +280,7 @@ export function ChargeView({
         </Enter>
       ) : null}
       {expired ? null : (
-        <Button variant="ghost" size="md" onPress={onDone}>
+        <Button variant="ghost" size="md" onPress={onCancel ?? onDone}>
           Cancel charge
         </Button>
       )}

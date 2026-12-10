@@ -4,14 +4,14 @@ import { router } from 'expo-router'
 import { useMemo, useState, type ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
-import { useFx } from '@/data/hooks'
+import { useFx, useMoney } from '@/data/hooks'
 import { usePortfolio } from '@/data/market'
 import { DEMO_MERCHANT, DEMO_PAYER } from '@/demo/fixtures'
 import { loadReclaimOptions, planRecoverSafe } from '@/features/checkout/engine'
 import { summarize } from '@/features/wallet/portfolio'
 import { api } from '@/lib/api'
 import type { FiatCode } from '@/lib/constants'
-import { formatFiat, formatToken, formatUsd, lamportsToSol } from '@/lib/format'
+import { formatFiat, formatToken, lamportsToSol } from '@/lib/format'
 import { useSettings } from '@/state/settings'
 import { useWallet } from '@/state/wallet'
 import { feel } from '@/ui/feedback'
@@ -114,6 +114,7 @@ export function Showcase() {
   const settings = useSettings()
   const wallet = useWallet()
   const fx = useFx(settings.fiat)
+  const money = useMoney()
   const portfolio = usePortfolio()
   const [busy, setBusy] = useState<'sample' | 'fake' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -175,7 +176,7 @@ export function Showcase() {
           <Feature
             icon="trending-up"
             title="Pay from profits"
-            value={profitUsd !== null ? (profitUsd > 0 ? `+${formatUsd(profitUsd)}` : formatUsd(0)) : 'Gains first'}
+            value={profitUsd !== null ? (profitUsd > 0 ? `+${money(profitUsd)}` : money(0)) : 'Gains first'}
             valueTone={profitUsd ? 'profit' : undefined}
             loading={!!portfolio.owner && portfolio.isLoading}
             caption="Gains are spent first"
@@ -194,7 +195,7 @@ export function Showcase() {
           <Feature
             icon="sparkles-outline"
             title="Trapped SOL"
-            value={trappedUsd !== null ? formatUsd(trappedUsd) : 'Check'}
+            value={trappedUsd !== null ? money(trappedUsd) : 'Check'}
             loading={!!owner && reclaim.isLoading}
             caption="In empty token accounts"
             cta="Recover it"

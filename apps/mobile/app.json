@@ -73,6 +73,7 @@
         }
       ],
       "./plugins/with-shortcuts-tile",
+      "./plugins/with-fresh-launcher-icon",
       [
         "expo-audio",
         {

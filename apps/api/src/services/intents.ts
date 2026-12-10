@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 
 import { getAddressDecoder, getBase58Decoder } from '@solana/kit'
 
@@ -37,6 +37,8 @@ export type Intent = {
   demo: boolean
   /** Swap path: Jupiter requestIds issued for this intent, so /execute can't be pointed at another intent. */
   lockRequestIds: Set<string>
+  /** Secret returned only to the creator: lets the merchant cancel. Never part of the public view. */
+  cancelToken: string
 }
 
 export type VerifyResult = { ok: true; received: bigint; payer: string | null } | { ok: false; reason: VerifyFailure }
@@ -111,7 +113,7 @@ export class IntentStore {
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
   }
 
-  create(input: Omit<Intent, 'id' | 'reference' | 'createdAt' | 'expiresAt' | 'quoteExpiresAt' | 'previous' | 'status' | 'signature' | 'payer' | 'paidAt' | 'lockRequestIds'>): Intent {
+  create(input: Omit<Intent, 'id' | 'reference' | 'createdAt' | 'expiresAt' | 'quoteExpiresAt' | 'previous' | 'status' | 'signature' | 'payer' | 'paidAt' | 'lockRequestIds' | 'cancelToken'>): Intent {
     this.prune()
     const now = this.now()
     const intent: Intent = {
@@ -127,6 +129,7 @@ export class IntentStore {
       payer: null,
       paidAt: null,
       lockRequestIds: new Set(),
+      cancelToken: randomBytes(16).toString('hex'),
     }
     this.intents.set(intent.id, intent)
     return intent
@@ -201,6 +204,19 @@ export class IntentStore {
       if (result.ok || result.reason !== 'not_found') break
     }
     return result
+  }
+
+  /**
+   * Merchant cancels an open request: it expires now, so the QR can no longer be paid through TapSettle.
+   * Requires the creator's cancel token. A payment already in flight (pending) is not cancelled.
+   */
+  cancel(intent: Intent, token: string): 'ok' | 'bad_token' | 'not_open' {
+    const a = Buffer.from(intent.cancelToken)
+    const b = Buffer.from(token)
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return 'bad_token'
+    if (intent.status !== 'open') return 'not_open'
+    this.transition(intent, 'expired')
+    return 'ok'
   }
 
   /** Demo Mode only: settle a devnet demo request without a payment (never for real requests). */

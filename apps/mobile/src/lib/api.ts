@@ -226,7 +226,10 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       label?: string
       cluster?: 'mainnet' | 'devnet'
       demo?: boolean
-    }) => call<IntentView>('/api/intents', { body }),
+    }) => call<IntentView & { cancelToken?: string }>('/api/intents', { body }),
+    /** Merchant only: the token comes back from createIntent and never appears in the QR. */
+    cancelIntent: (id: string, cancelToken: string) =>
+      call<IntentView>(`/api/intents/${enc(id)}/cancel`, { body: { cancelToken } }),
     intent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}`),
     refreshIntent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/refresh`, { method: 'POST' }),
     claim: (id: string, signature: string) =>

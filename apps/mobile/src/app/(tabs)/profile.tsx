@@ -240,7 +240,11 @@ export default function Profile() {
             <IconBubble icon="wallet" tone="brand" size={36} />
             <View style={{ flex: 1 }}>
               <T variant="label">Settle in</T>
-              <T variant="small">What lands in your wallet when you’re paid</T>
+              <T variant="small">
+                {settings.cluster === 'devnet'
+                  ? 'Devnet charges always settle in test USDC'
+                  : 'What lands in your wallet when you’re paid'}
+              </T>
             </View>
           </Row>
           <Segmented

@@ -7,6 +7,8 @@ import type { FiatCode } from '@/lib/constants'
 import { rpcFor } from '@/lib/rpc'
 import { DEMO_PAYER, DEMO_SOL_LAMPORTS } from '@/demo/fixtures'
 import { address } from '@solana/kit'
+import { formatFiat, formatUsd } from '@/lib/format'
+import { useSettings } from '@/state/settings'
 
 /** Settlement prices in the chosen fiat (CoinGecko via the backend), refreshed every 15 s. */
 export function useFx(fiat: FiatCode) {
@@ -81,4 +83,15 @@ export function useCountdown(deadline: number | null | undefined) {
     return () => clearInterval(t)
   }, [deadline])
   return deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
+}
+
+/**
+ * Formats a USD amount in the user's chosen currency, using the live CoinGecko rate from
+ * the backend. Falls back to USD until the rate loads. Market prices stay in USD.
+ */
+export function useMoney() {
+  const { fiat } = useSettings()
+  const fx = useFx(fiat)
+  const rate = fx.data?.fiatPerUsd
+  return (usd: number) => (fiat === 'USD' || !rate ? formatUsd(usd) : formatFiat(usd * rate, fiat))
 }
