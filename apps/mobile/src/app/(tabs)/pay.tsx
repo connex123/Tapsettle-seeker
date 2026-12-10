@@ -5,10 +5,9 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
-import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { cancelNfc, nfcSupported, readPaymentTag } from '@/features/pay/nfc'
+import { Showcase } from '@/features/showcase/showcase'
 import { MarketStrip } from '@/features/wallet/market-strip'
-import { api } from '@/lib/api'
 import { useSettings } from '@/state/settings'
 import { feel } from '@/ui/feedback'
 import { NfcWaves } from '@/ui/illustrations'
@@ -61,7 +60,6 @@ export default function Pay() {
   const [hasNfc, setHasNfc] = useState(false)
   const [nfcWaiting, setNfcWaiting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [demoBusy, setDemoBusy] = useState(false)
   const [hit, setHit] = useState(0)
   const lastScan = useRef(0)
 
@@ -120,27 +118,6 @@ export default function Pay() {
     }
   }
 
-  const demoBill = async () => {
-    setDemoBusy(true)
-    setError(null)
-    try {
-      const intent = await api.createIntent({
-        merchant: DEMO_MERCHANT,
-        settlementAsset: 'USDC',
-        fiat: settings.fiat,
-        fiatAmount: settings.fiat === 'NGN' ? '15000' : settings.fiat === 'PHP' ? '650' : '12.50',
-        label: 'Ada’s Kitchen (demo)',
-        cluster: 'devnet',
-        demo: true,
-      })
-      open(intent.uri)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create a demo bill')
-    } finally {
-      setDemoBusy(false)
-    }
-  }
-
   return (
     <Screen tabbed aurora="pay" footer={<Attribution />}>
       <Reveal i={0}>
@@ -150,10 +127,14 @@ export default function Pay() {
       </Reveal>
 
       <Reveal i={1}>
+        <Showcase />
+      </Reveal>
+
+      <Reveal i={2}>
         <MarketStrip />
       </Reveal>
 
-      <Reveal i={1}>
+      <Reveal i={3}>
         <View style={s.viewfinder}>
           {permission?.granted ? (
             <>
@@ -219,7 +200,7 @@ export default function Pay() {
           </Glass>
         </Enter>
       ) : (
-        <Reveal i={2}>
+        <Reveal i={4}>
           <View style={{ flexDirection: 'row', gap: space.md }}>
             {hasNfc ? (
               <ActionTile icon="radio-outline" label="Tap to pay" hint="Use an NFC tag" tone="brand" onPress={tap} />
@@ -233,23 +214,6 @@ export default function Pay() {
         <Enter variant="fade">
           <Banner tone="amber" icon="information-circle" title={error} />
         </Enter>
-      ) : null}
-
-      {settings.demo ? (
-        <Reveal i={3}>
-          <Glass tint="rgba(245,158,11,0.08)">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <IconBubble icon="restaurant-outline" tone="amber" size={40} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <T variant="label">Ada’s Kitchen is waiting</T>
-                <T variant="small">Open a sample bill and pay it end to end.</T>
-              </View>
-            </View>
-            <Button tone="amber" icon="receipt-outline" loading={demoBusy} onPress={demoBill} size="md">
-              Open a sample bill
-            </Button>
-          </Glass>
-        </Reveal>
       ) : null}
     </Screen>
   )
