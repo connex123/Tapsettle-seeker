@@ -86,7 +86,7 @@ export default function Receive() {
           setIntent(null)
           setAmount('0')
         }}
-        onSimulatePayer={(uri) => router.push({ pathname: '/checkout', params: { uri } })}
+        onSimulatePayer={(uri) => router.push({ pathname: '/checkout', params: { uri, from: 'charge' } })}
       />
     )
   }
@@ -126,7 +126,7 @@ export default function Receive() {
               Amount to charge
             </T>
             <Row gap={6}>
-              <PulseDot color={fx.data ? '#34D399' : colors.onInkFaint} size={6} />
+              <PulseDot color={fx.data ? '#5BD68A' : colors.onInkFaint} size={6} />
               <Text style={{ fontFamily: fonts.medium, fontSize: 11.5, color: colors.onInkMuted }}>
                 {fx.data ? 'Live rate' : 'Fetching rate…'}
               </Text>

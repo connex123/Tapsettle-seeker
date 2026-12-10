@@ -33,18 +33,27 @@ export function useSolBalance(owner: string | null, cluster: 'mainnet' | 'devnet
 export function useIntentStream(initial: IntentView | null) {
   const [intent, setIntent] = useState<IntentView | null>(initial)
   const [connected, setConnected] = useState(false)
+  // Many failed reconnects in a row (e.g. the server no longer knows this request): stop pretending.
+  const [failures, setFailures] = useState(0)
   const id = initial?.intentId
   // Reset to the new request during render when the id changes (React's recommended pattern).
   const [trackedId, setTrackedId] = useState(id)
   if (trackedId !== id) {
     setTrackedId(id)
     setIntent(initial)
+    setFailures(0)
   }
   useEffect(() => {
     if (!id) return
     const es = new EventSource<'status'>(api.intentStreamUrl(id), { pollingInterval: 3_000 })
-    es.addEventListener('open', () => setConnected(true))
-    es.addEventListener('error', () => setConnected(false))
+    es.addEventListener('open', () => {
+      setConnected(true)
+      setFailures(0)
+    })
+    es.addEventListener('error', () => {
+      setConnected(false)
+      setFailures((n) => n + 1)
+    })
     es.addEventListener('status', (e) => {
       if (!e.data) return
       try {
@@ -60,7 +69,7 @@ export function useIntentStream(initial: IntentView | null) {
       es.close()
     }
   }, [id])
-  return { intent, setIntent, connected }
+  return { intent, setIntent, connected, lost: !connected && failures >= 5 }
 }
 
 /** Seconds until `deadline` (ms), ticking every second. */

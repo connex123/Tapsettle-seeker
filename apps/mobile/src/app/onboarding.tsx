@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
+import { sampleBill } from '@/features/showcase/showcase'
 import { api } from '@/lib/api'
 import { $settings, setDemo, updateSettings } from '@/state/settings'
 import { Aurora } from '@/ui/aurora'
@@ -30,7 +31,7 @@ const SLIDES = [
     Art: ProfitIllustration,
   },
   {
-    kicker: 'Shortfall Cover',
+    kicker: 'Fee cover',
     title: 'A little short?\nWe’ve got it.',
     body: 'We find SOL trapped in old token accounts and use it to cover the gap — nothing you value is touched.',
     Art: CoverIllustration,
@@ -117,16 +118,7 @@ export default function Onboarding() {
     updateSettings({ onboarded: true })
     try {
       const fiat = $settings.get().fiat
-      const sample = {
-        USD: '12.50',
-        EUR: '11.50',
-        GBP: '9.80',
-        NGN: '15000',
-        PHP: '650',
-        BRL: '62',
-        CAD: '17',
-        AUD: '19',
-      }[fiat]
+      const sample = sampleBill(fiat)
       const intent = await api.createIntent({
         merchant: DEMO_MERCHANT,
         settlementAsset: 'USDC',
@@ -200,7 +192,7 @@ export default function Onboarding() {
             Use my wallet
           </Button>
           <T variant="small" center>
-            The demo runs on devnet with a sample wallet. Prices are live; no real funds move.
+            The demo uses a sample wallet on devnet. SOL and SKR prices are live; no real funds move.
           </T>
         </Enter>
       </View>

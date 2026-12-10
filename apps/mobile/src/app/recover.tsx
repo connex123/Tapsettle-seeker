@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
@@ -11,8 +11,8 @@ import { latestLifetime, loadReclaimOptions, planRecoverSafe, reclaimWires } fro
 import { friendlyError } from '@/features/checkout/use-checkout'
 import { explorerTx, formatSol, formatUsd, lamportsToSol } from '@/lib/format'
 import { addReceipt } from '@/state/receipts'
-import { useSettings } from '@/state/settings'
-import { useWallet, walletPort } from '@/state/wallet'
+import { setDemo, useSettings } from '@/state/settings'
+import { onClusterChanged, useWallet, walletPort } from '@/state/wallet'
 import { Celebration } from '@/ui/celebrate'
 import {
   Attribution,
@@ -42,8 +42,8 @@ function Orb() {
         <Svg width={S} height={S} style={{ position: 'absolute' }}>
           <Defs>
             <SvgGradient id="orbRing" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#5EEAD4" />
-              <Stop offset="1" stopColor="#818CF8" stopOpacity="0.2" />
+              <Stop offset="0" stopColor={colors.ink} />
+              <Stop offset="1" stopColor={colors.ink} stopOpacity="0.15" />
             </SvgGradient>
           </Defs>
           <Circle
@@ -55,7 +55,7 @@ function Orb() {
             strokeDasharray="4 7"
             fill="none"
           />
-          <Circle cx={S / 2} cy={S / 2} r={S / 2 - 18} fill="rgba(20,184,166,0.10)" />
+          <Circle cx={S / 2} cy={S / 2} r={S / 2 - 18} fill={colors.fill} />
         </Svg>
         <IconBubble icon="sparkles" tone="teal" size={64} />
       </View>
@@ -72,6 +72,7 @@ export default function Recover() {
   const [state, setState] = useState<'idle' | 'signing' | 'done' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const scan = useQuery({
     queryKey: ['reclaim', owner, settings.cluster, settings.demo],
@@ -122,6 +123,16 @@ export default function Recover() {
         profitUsedUsd: null,
         profitToken: null,
       })
+      // Never offer the same accounts twice. Demo: the sample wallet is now clean.
+      // Real: re-scan from chain, and refresh balances that changed.
+      const key = ['reclaim', owner, settings.cluster, settings.demo]
+      if (settings.demo) {
+        queryClient.setQueryData(key, (d: typeof scan.data) => (d ? { ...d, options: [] } : d))
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ['reclaim'] })
+        void queryClient.invalidateQueries({ queryKey: ['sol'] })
+        void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+      }
       setSignature(sig)
       setState('done')
     } catch (e) {
@@ -172,7 +183,40 @@ export default function Recover() {
       footer={<Attribution />}
     >
       {!owner ? (
-        <Banner tone="amber" icon="wallet-outline" title="Connect your wallet first" body="Go to Profile to connect." />
+        <Glass>
+          <T variant="h3">Connect a wallet to scan it</T>
+          <T variant="small">
+            TapSettle looks for empty token accounts that still hold SOL, and returns it to you in one approval.
+          </T>
+          <Button icon="person-circle-outline" onPress={() => router.navigate('/profile')}>
+            Connect wallet
+          </Button>
+          <Button
+            variant="ghost"
+            icon="flask-outline"
+            onPress={() => {
+              setDemo(true)
+              void onClusterChanged()
+            }}
+          >
+            Try with the demo wallet
+          </Button>
+        </Glass>
+      ) : scan.isError || fx.isError ? (
+        <Glass>
+          <T variant="h3">Couldn’t scan your wallet</T>
+          <T variant="small">The network didn’t answer in time. Nothing was changed.</T>
+          <Button
+            variant="secondary"
+            icon="refresh"
+            onPress={() => {
+              if (fx.isError) void fx.refetch()
+              void scan.refetch()
+            }}
+          >
+            Try again
+          </Button>
+        </Glass>
       ) : (
         <>
           <Reveal i={0}>
@@ -197,12 +241,12 @@ export default function Recover() {
           </Reveal>
 
           <Reveal i={1}>
-            <Glass tint="rgba(20,184,166,0.06)">
+            <Glass>
               <Row style={{ alignItems: 'flex-start' }}>
                 <Ionicons name="bulb-outline" size={18} color={colors.tealText} style={{ marginTop: 2 }} />
                 <T variant="small" style={{ flex: 1 }}>
-                  Solana lowered the rent token accounts need. Old accounts still hold the difference, and empty ones
-                  hold all of it. Recovering it keeps every token you own.
+                  Every token account on Solana locks a small SOL deposit. Empty accounts hold that deposit for nothing,
+                  and older ones hold more than they need. TapSettle returns it to you and keeps every token you own.
                 </T>
               </Row>
             </Glass>
@@ -230,7 +274,7 @@ export default function Recover() {
                         soft
                       />
                       <View style={{ flex: 1, gap: 2 }}>
-                        <T variant="label">{o.kind === 'withdraw_excess' ? 'Trapped rent' : 'Empty account'}</T>
+                        <T variant="label">{o.kind === 'withdraw_excess' ? 'Extra deposit' : 'Empty account'}</T>
                         {o.symbol ? <T variant="small">{o.symbol}</T> : null}
                       </View>
                       <Text
@@ -246,10 +290,12 @@ export default function Recover() {
           {ready && plan.selected.length ? (
             <Reveal i={3}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                <Pill tone="neutral" icon="flash-outline">{`${plan.txCount} tx · one approval`}</Pill>
-                <Pill tone="neutral" icon="receipt-outline">{`fee ${formatSol(plan.feeLamports)}`}</Pill>
-                <Pill tone="teal" icon="pulse" live>
-                  Rent read live
+                <Pill tone="neutral" icon="flash-outline">
+                  {plan.txCount === 1 ? 'One approval' : `${plan.txCount} steps · one approval`}
+                </Pill>
+                <Pill tone="neutral" icon="receipt-outline">{`Network fee ${formatSol(plan.feeLamports)}`}</Pill>
+                <Pill tone="neutral" icon="pulse" live>
+                  Checked live on Solana
                 </Pill>
               </View>
             </Reveal>

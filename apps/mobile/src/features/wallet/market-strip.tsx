@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { router, useIsFocused } from 'expo-router'
 import { useMemo } from 'react'
-import { Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { useLivePrices, useMarkets } from '@/data/market'
 import { TokenAvatar } from '@/ui/kit'
 import { PressableScale, PulseDot, Skeleton } from '@/ui/motion'
-import { colors, fonts, shadows, space } from '@/ui/theme'
+import { colors, fonts, radius, space } from '@/ui/theme'
 
 import { ChangeChip, LivePrice } from './market-card'
 import { withLivePrices } from './portfolio'
@@ -27,21 +27,20 @@ export function MarketStrip() {
       accessibilityRole="button"
       accessibilityLabel="Open live markets"
       style={{
-        borderRadius: 22,
-        padding: space.md,
-        gap: space.sm,
-        backgroundColor: 'rgba(255,255,255,0.72)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.9)',
-        boxShadow: shadows.card,
+        borderRadius: radius.card,
+        padding: space.lg,
+        gap: space.md,
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth * 2,
+        borderColor: colors.hairline,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {live ? <PulseDot color={colors.profit} size={7} /> : null}
-        <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: colors.textSecondary, flex: 1 }}>
+        <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted, flex: 1 }}>
           {live ? 'Live prices' : 'Prices'}
         </Text>
-        <Text style={{ fontFamily: fonts.medium, fontSize: 12, color: colors.brand }}>Markets</Text>
+        <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: colors.brand }}>Markets</Text>
         <Ionicons name="chevron-forward" size={13} color={colors.brand} />
       </View>
       <View style={{ flexDirection: 'row', gap: space.sm }}>

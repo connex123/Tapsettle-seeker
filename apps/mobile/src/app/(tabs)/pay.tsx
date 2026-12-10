@@ -3,7 +3,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import * as Clipboard from 'expo-clipboard'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Linking, StyleSheet, Text, View } from 'react-native'
 
 import { cancelNfc, nfcSupported, readPaymentTag } from '@/features/pay/nfc'
 import { Showcase } from '@/features/showcase/showcase'
@@ -12,10 +12,9 @@ import { useSettings } from '@/state/settings'
 import { feel } from '@/ui/feedback'
 import { NfcWaves } from '@/ui/illustrations'
 import { Attribution, Banner, Button, Glass, IconBubble, NetworkPill, Screen, T, Title } from '@/ui/kit'
-import { Float, PressableScale, Reveal, Enter } from '@/ui/motion'
+import { PressableScale, Reveal, Enter } from '@/ui/motion'
 import { ScannerOverlay } from '@/ui/scanner'
-import { colors, fonts, gradients, space, type Tone } from '@/ui/theme'
-import { LinearGradient } from 'expo-linear-gradient'
+import { colors, fonts, radius, space, type Tone } from '@/ui/theme'
 
 function ActionTile({
   icon,
@@ -41,7 +40,7 @@ function ActionTile({
       disabled={busy}
     >
       <Glass padding={space.lg} style={{ flex: 1 }}>
-        <IconBubble icon={icon} tone={tone} size={40} />
+        <IconBubble icon={icon} tone={tone} size={38} />
         <View style={{ gap: 2 }}>
           <T variant="label">{label}</T>
           <T variant="small" numberOfLines={1}>
@@ -111,8 +110,10 @@ export default function Pay() {
       const uri = await readPaymentTag()
       if (uri) open(uri, true)
       else setError('No payment link found on that tag.')
-    } catch {
-      // cancelled
+    } catch (e) {
+      // Cancelling (our button, or leaving the screen) is silent; anything else is worth saying.
+      const msg = e instanceof Error ? e.message.toLowerCase() : ''
+      if (!msg.includes('cancel')) setError('Couldn’t read that tag. Hold the phone still on it and try again.')
     } finally {
       setNfcWaiting(false)
     }
@@ -121,9 +122,7 @@ export default function Pay() {
   return (
     <Screen tabbed aurora="pay" footer={<Attribution />}>
       <Reveal i={0}>
-        <Title sub="Tap · Scan · Settle" right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />}>
-          Pay
-        </Title>
+        <Title right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />}>Pay</Title>
       </Reveal>
 
       <Reveal i={1}>
@@ -159,25 +158,24 @@ export default function Pay() {
             </>
           ) : (
             <View style={s.permission}>
-              <LinearGradient
-                colors={gradients.ink}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <Float amplitude={6}>
-                <Enter variant="zoom">
-                  <IconBubble icon="camera" tone="brand" size={68} />
-                </Enter>
-              </Float>
+              <View style={s.permIcon}>
+                <Ionicons name="scan-outline" size={28} color="#fff" />
+              </View>
               <View style={{ gap: 6, alignItems: 'center' }}>
                 <Text style={[s.permTitle]}>Scan to pay</Text>
                 <Text style={s.permBody}>Allow the camera to read payment QR codes. Nothing is recorded.</Text>
               </View>
               <View style={{ alignSelf: 'stretch' }}>
-                <Button icon="camera-outline" onPress={requestPermission}>
-                  Allow camera
-                </Button>
+                {permission && !permission.canAskAgain ? (
+                  // Android won't show the prompt again once it's been denied for good: send them to Settings.
+                  <Button variant="secondary" icon="settings-outline" onPress={() => void Linking.openSettings()}>
+                    Open settings
+                  </Button>
+                ) : (
+                  <Button variant="secondary" icon="camera-outline" onPress={requestPermission}>
+                    Allow camera
+                  </Button>
+                )}
               </View>
             </View>
           )}
@@ -221,13 +219,10 @@ export default function Pay() {
 
 const s = StyleSheet.create({
   viewfinder: {
-    height: 360,
-    borderRadius: 32,
+    height: 340,
+    borderRadius: radius.card,
     overflow: 'hidden',
     backgroundColor: colors.ink,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
-    boxShadow: '0px 20px 44px rgba(52,46,140,0.25)',
   },
   scanCaption: {
     position: 'absolute',
@@ -239,13 +234,19 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 99,
-    backgroundColor: 'rgba(11,18,34,0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(17,18,20,0.6)',
   },
   scanCaptionText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff' },
   permission: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl },
-  permTitle: { fontFamily: fonts.display, fontSize: 24, color: '#fff', letterSpacing: -0.5 },
+  permTitle: { fontFamily: fonts.display, fontSize: 20, color: '#fff', letterSpacing: -0.4 },
+  permIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
   permBody: {
     fontFamily: fonts.regular,
     fontSize: 14.5,

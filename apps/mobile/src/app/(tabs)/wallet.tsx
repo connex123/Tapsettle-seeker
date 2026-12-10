@@ -43,7 +43,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
   const lo = s.length ? Math.min(...s) : null
   const hi = s.length ? Math.max(...s) : null
   return (
-    <InkCard glow={up ? ['#10B981', '#3B9BFF'] : ['#EF4444', '#8B5CF6']}>
+    <InkCard>
       <Row style={{ justifyContent: 'space-between' }}>
         <Row gap={10}>
           <TokenAvatar symbol={asset.symbol} imageUrl={asset.imageUrl} size={34} />
@@ -67,7 +67,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
             values={s}
             width={chartW}
             height={92}
-            color={up ? '#34D399' : '#F87171'}
+            color={up ? '#5BD68A' : '#FF7A70'}
             fit
             id={`hero-${asset.key}`}
           />
@@ -241,7 +241,7 @@ export default function Wallet() {
         </SectionLabel>
         {portfolio.demo && !wallet.address ? (
           <PressableScale onPress={() => router.navigate('/profile')} scaleTo={0.98} accessibilityRole="button">
-            <Glass padding={space.md} tint="rgba(245,158,11,0.06)">
+            <Glass padding={space.md} tint={colors.amberSoft}>
               <Row>
                 <IconBubble icon="flask" tone="amber" size={34} />
                 <View style={{ flex: 1 }}>
@@ -362,7 +362,7 @@ export default function Wallet() {
 
             {summary.shielded.length ? (
               <Animated.View>
-                <Glass padding={space.md} style={{ paddingVertical: space.xs }} tint="rgba(59,130,246,0.05)">
+                <Glass padding={space.md} style={{ paddingVertical: space.xs }}>
                   <PressableScale onPress={() => setShowShielded((v) => !v)} scaleTo={0.99} accessibilityRole="button">
                     <Row style={{ paddingVertical: space.md }}>
                       <IconBubble icon="shield-checkmark" tone="blue" size={36} />

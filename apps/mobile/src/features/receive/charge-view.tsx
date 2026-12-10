@@ -67,7 +67,7 @@ export function ChargeView({
   onDone: () => void
   onSimulatePayer: (uri: string) => void
 }) {
-  const { intent, setIntent, connected } = useIntentStream(initial)
+  const { intent, setIntent, connected, lost } = useIntentStream(initial)
   const [copied, setCopied] = useState(false)
   const seconds = useCountdown(intent?.quoteExpiresAt)
   const recorded = useRef(false)
@@ -116,7 +116,11 @@ export function ChargeView({
       <Celebration
         title="Payment received"
         amount={intent.fiatDisplay}
-        subtitle={`${formatToken(intent.tokenAmount, intent.settlementAsset)} is in your wallet · verified on-chain`}
+        subtitle={
+          intent.demo
+            ? `${formatToken(intent.tokenAmount, intent.settlementAsset)} · demo payment, nothing moved on-chain`
+            : `${formatToken(intent.tokenAmount, intent.settlementAsset)} is in your wallet · verified on-chain`
+        }
         sound="received"
         tabbed
         actions={
@@ -133,6 +137,7 @@ export function ChargeView({
             <Button icon="add" onPress={onDone}>
               New charge
             </Button>
+            <Attribution />
           </>
         }
       >
@@ -192,7 +197,18 @@ export function ChargeView({
             <QrFrame size={QR} active={!expired}>
               <QRCode value={intent.uri} size={QR} ecl="M" quietZone={8} color={colors.ink} backgroundColor="#fff" />
             </QrFrame>
-            {!expired ? <Status status={intent.status} connected={connected} /> : null}
+            {expired ? null : lost ? (
+              <View style={{ alignItems: 'center', gap: space.sm }}>
+                <T variant="small" center>
+                  Lost contact with this charge. It may have expired on the server.
+                </T>
+                <Button size="md" variant="secondary" icon="add" onPress={onDone}>
+                  New charge
+                </Button>
+              </View>
+            ) : (
+              <Status status={intent.status} connected={connected} />
+            )}
             <Row style={{ alignSelf: 'stretch', justifyContent: 'center' }}>
               <Ring seconds={seconds} total={30} />
               <View style={{ gap: 2 }}>
@@ -210,52 +226,61 @@ export function ChargeView({
       </Reveal>
 
       {expired ? (
-        <Banner
-          tone="amber"
-          icon="time-outline"
-          title="This charge expired"
-          body="Start a new one to get a fresh code."
-        />
+        <>
+          <Banner
+            tone="amber"
+            icon="time-outline"
+            title="This charge expired"
+            body="Start a new one to get a fresh code."
+          />
+          <Button icon="add" onPress={onDone}>
+            New charge
+          </Button>
+        </>
       ) : null}
 
-      <Reveal i={3}>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <Button
-              variant="secondary"
-              size="md"
-              icon={copied ? 'checkmark' : 'copy-outline'}
-              onPress={async () => {
-                await Clipboard.setStringAsync(intent.uri)
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1800)
-              }}
-            >
-              {copied ? 'Copied' : 'Copy link'}
-            </Button>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              variant="secondary"
-              size="md"
-              icon="share-outline"
-              onPress={() => Share.share({ message: intent.uri })}
-            >
-              Share
-            </Button>
-          </View>
-        </Row>
-      </Reveal>
-      {intent.demo ? (
+      {expired ? null : (
+        <Reveal i={3}>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="secondary"
+                size="md"
+                icon={copied ? 'checkmark' : 'copy-outline'}
+                onPress={async () => {
+                  await Clipboard.setStringAsync(intent.uri)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 1800)
+                }}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </Button>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="secondary"
+                size="md"
+                icon="share-outline"
+                onPress={() => Share.share({ message: intent.uri })}
+              >
+                Share
+              </Button>
+            </View>
+          </Row>
+        </Reveal>
+      )}
+      {intent.demo && !expired ? (
         <Enter variant="up" delay={400}>
-          <Button tone="teal" icon="phone-portrait-outline" onPress={() => onSimulatePayer(intent.uri)}>
+          <Button icon="phone-portrait-outline" onPress={() => onSimulatePayer(intent.uri)}>
             Simulate payer on this phone
           </Button>
         </Enter>
       ) : null}
-      <Button variant="ghost" size="md" onPress={onDone}>
-        Cancel charge
-      </Button>
+      {expired ? null : (
+        <Button variant="ghost" size="md" onPress={onDone}>
+          Cancel charge
+        </Button>
+      )}
     </Screen>
   )
 }

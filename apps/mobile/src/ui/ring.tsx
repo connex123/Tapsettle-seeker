@@ -40,11 +40,11 @@ export function Ring({ seconds, total, size = 48 }: { seconds: number; total: nu
       <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
         <Defs>
           <LinearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={low ? '#F59E0B' : colors.brand} />
-            <Stop offset="1" stopColor={low ? '#F97316' : colors.cyan} />
+            <Stop offset="0" stopColor={low ? colors.amber : colors.ink} />
+            <Stop offset="1" stopColor={low ? colors.amber : colors.ink} />
           </LinearGradient>
         </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(15,23,42,0.08)" strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(17,18,20,0.08)" strokeWidth={stroke} fill="none" />
         <ACircle
           cx={size / 2}
           cy={size / 2}

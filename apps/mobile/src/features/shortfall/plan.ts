@@ -75,14 +75,14 @@ export function buildOptions(params: {
 
     if (a.isNative) {
       if (canClose(a, owner))
-        options.push(opt('unwrap', a.lamports, false, 'Unwrap SOL (wrapped SOL + rent come back)'))
+        options.push(opt('unwrap', a.lamports, false, 'Unwrap SOL: your wrapped SOL and its deposit come back'))
       else exclude(a, 'foreign_close_authority')
       continue
     }
 
     if (a.amount === 0n) {
       if (canClose(a, owner)) {
-        options.push(opt('close_empty', a.lamports, true, 'Empty account: close and get the rent back'))
+        options.push(opt('close_empty', a.lamports, true, 'Close it and get its deposit back'))
       } else {
         exclude(a, a.withheldAmount > 0n ? 'withheld_fee' : 'foreign_close_authority')
         pushExcess()
@@ -123,7 +123,7 @@ export function buildOptions(params: {
       // Withdraw-excess is non-destructive. Verified on mainnet for the classic Token program.
       if (a.program !== 'token') return
       const surplus = a.lamports - rentFor(rent, a.space)
-      if (surplus > 0n) options.push(opt('withdraw_excess', surplus, true, 'Trapped rent above the live minimum'))
+      if (surplus > 0n) options.push(opt('withdraw_excess', surplus, true, 'More SOL than this account needs'))
     }
   }
 

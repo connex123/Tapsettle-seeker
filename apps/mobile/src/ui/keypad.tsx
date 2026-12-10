@@ -19,8 +19,8 @@ function Key({ k, onKey, onClear }: { k: string; onKey: (k: string) => void; onC
   const p = useSharedValue(0)
   const ripple = useSharedValue(0)
   const keyStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: interpolate(p.value, [0, 1], [1, 0.9]) }],
-    backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.95)']),
+    transform: [{ scale: interpolate(p.value, [0, 1], [1, 0.96]) }],
+    backgroundColor: interpolateColor(p.value, [0, 1], ['#FFFFFF', '#EFEFEC']),
   }))
   const rippleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(ripple.value, [0, 0.2, 1], [0, 0.35, 0]),
@@ -91,15 +91,14 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   cell: { width: '31.5%' },
   key: {
-    height: 62,
-    borderRadius: 20,
+    height: 60,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
-    boxShadow: '0px 4px 12px rgba(52,46,140,0.07), inset 0px 1px 0px rgba(255,255,255,0.95)',
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.hairline,
   },
-  ripple: { position: 'absolute', width: 90, height: 90, borderRadius: 45, backgroundColor: colors.brand },
-  text: { fontFamily: fonts.displayMedium, fontSize: 28, color: colors.text },
+  ripple: { position: 'absolute', width: 90, height: 90, borderRadius: 45, backgroundColor: colors.ink, opacity: 0 },
+  text: { fontFamily: fonts.regular, fontSize: 26, color: colors.text },
 })

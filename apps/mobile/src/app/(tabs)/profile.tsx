@@ -91,7 +91,7 @@ function CopyAddress({ address }: { address: string }) {
         </Text>
         {copied ? (
           <Enter variant="zoom">
-            <Ionicons name="checkmark" size={13} color="#7DF9D0" />
+            <Ionicons name="checkmark" size={13} color="#FFFFFF" />
           </Enter>
         ) : (
           <Ionicons name="copy-outline" size={13} color={colors.onInkMuted} />
@@ -157,7 +157,7 @@ export default function Profile() {
 
       <Reveal i={1}>
         {wallet.address ? (
-          <InkCard glow={sgt?.verified ? ['#10B981', '#C26BFF'] : ['#5B4DFF', '#22D3EE']}>
+          <InkCard>
             <Row style={{ alignItems: 'center' }}>
               <View>
                 <Avatar name={name.replace(/^[^a-z0-9]+/i, '') || 'T'} seed={wallet.address} size={60} />
@@ -258,7 +258,7 @@ export default function Profile() {
             <IconBubble icon="globe-outline" tone="blue" size={36} />
             <View style={{ flex: 1 }}>
               <T variant="label">Your currency</T>
-              <T variant="small">Amounts are typed and shown in this</T>
+              <T variant="small">Used when you charge and pay</T>
             </View>
           </Row>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
@@ -283,6 +283,7 @@ export default function Profile() {
           right={
             <Switch
               tone="amber"
+              label="Demo mode"
               value={settings.demo}
               onValueChange={(v) => {
                 setDemo(v)
@@ -297,7 +298,7 @@ export default function Profile() {
             <IconBubble icon="git-network-outline" tone="teal" size={36} />
             <View style={{ flex: 1 }}>
               <T variant="label">Solana cluster</T>
-              <T variant="small">Devnet is for testing with free SOL</T>
+              <T variant="small">Devnet is Solana’s test network: no real money</T>
             </View>
           </Row>
           <Segmented
@@ -322,6 +323,7 @@ export default function Profile() {
           subtitle="Taps, scans and the payment chime"
           right={
             <Switch
+              label="Sounds"
               value={settings.sounds}
               onValueChange={(v) => {
                 updateSettings({ sounds: v })
@@ -339,6 +341,7 @@ export default function Profile() {
           right={
             <Switch
               tone="blue"
+              label="Haptics"
               value={settings.haptics}
               onValueChange={(v) => {
                 updateSettings({ haptics: v })
