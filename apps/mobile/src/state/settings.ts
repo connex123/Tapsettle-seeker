@@ -14,6 +14,9 @@ export type Settings = {
   /** A1: trapped-SOL prompt already shown for these wallets. */
   recoverPromptedFor: string[]
   sessionToken: string | null
+  /** UI sound effects and haptic feedback. */
+  sounds: boolean
+  haptics: boolean
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +27,8 @@ const DEFAULTS: Settings = {
   onboarded: false,
   recoverPromptedFor: [],
   sessionToken: null,
+  sounds: true,
+  haptics: true,
 }
 
 const KEY = 'settings.v1'

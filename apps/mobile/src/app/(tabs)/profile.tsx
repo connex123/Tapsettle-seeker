@@ -1,9 +1,11 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { useQuery } from '@tanstack/react-query'
+import * as Clipboard from 'expo-clipboard'
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
-import { useState } from 'react'
-import { Linking, Switch, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Linking, Text, View } from 'react-native'
 
 import { api } from '@/lib/api'
 import { SUPPORTED_FIATS, type FiatCode } from '@/lib/constants'
@@ -17,23 +19,87 @@ import {
   verifySeeker,
   walletErrorMessage,
 } from '@/state/wallet'
+import { feel } from '@/ui/feedback'
 import {
-  Attribution,
+  Avatar,
   Banner,
   Button,
-  Card,
   Chip,
-  Divider,
+  Glass,
+  IconBubble,
+  InkCard,
   ListItem,
+  NetworkPill,
   Pill,
   Row,
   Screen,
   Segmented,
+  SectionLabel,
   SgtBadge,
+  Switch,
   T,
   Title,
 } from '@/ui/kit'
-import { colors, space } from '@/ui/theme'
+import { Logo } from '@/ui/logo'
+import { PressableScale, Reveal, Enter } from '@/ui/motion'
+import { colors, fonts, space } from '@/ui/theme'
+
+const SITE = 'https://connex123.github.io/Tapsettle-seeker/'
+
+function Group({ label, children, i }: { label: string; children: ReactNode; i: number }) {
+  return (
+    <Reveal i={i} style={{ gap: space.sm }}>
+      <SectionLabel>{label}</SectionLabel>
+      <Glass padding={space.md} style={{ paddingVertical: space.xs }}>
+        {children}
+      </Glass>
+    </Reveal>
+  )
+}
+
+function Sep() {
+  return <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 48 }} />
+}
+
+function CopyAddress({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <PressableScale
+      onPress={async () => {
+        await Clipboard.setStringAsync(address)
+        feel.select()
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1400)
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Copy wallet address"
+    >
+      <Row
+        gap={6}
+        style={{
+          alignSelf: 'flex-start',
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          borderRadius: 99,
+          backgroundColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.12)',
+        }}
+      >
+        <Text style={{ fontFamily: fonts.medium, fontSize: 12.5, color: colors.onInkMuted }}>
+          {shortAddress(address)}
+        </Text>
+        {copied ? (
+          <Enter variant="zoom">
+            <Ionicons name="checkmark" size={13} color="#7DF9D0" />
+          </Enter>
+        ) : (
+          <Ionicons name="copy-outline" size={13} color={colors.onInkMuted} />
+        )}
+      </Row>
+    </PressableScale>
+  )
+}
 
 export default function Profile() {
   const settings = useSettings()
@@ -63,6 +129,7 @@ export default function Profile() {
     setMessage(null)
     try {
       const r = await verifySeeker()
+      if (r.sgt.verified) feel.paid()
       setMessage(
         r.sgt.verified
           ? { tone: 'profit', text: r.badge ?? 'Verified Seeker' }
@@ -78,45 +145,87 @@ export default function Profile() {
   }
 
   const sgt = identity.data?.sgt
+  const name = identity.data?.skr ?? (wallet.address ? shortAddress(wallet.address) : '')
 
   return (
-    <Screen footer={<Attribution />}>
-      <Title>Profile</Title>
+    <Screen tabbed aurora="profile">
+      <Reveal i={0}>
+        <Title sub="Account" right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />}>
+          Profile
+        </Title>
+      </Reveal>
 
-      <Card>
+      <Reveal i={1}>
         {wallet.address ? (
-          <>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View style={{ gap: 4, flex: 1 }}>
-                <T variant="h2">{identity.data?.skr ?? shortAddress(wallet.address)}</T>
-                {identity.data?.skr ? <T variant="small">{shortAddress(wallet.address)}</T> : null}
+          <InkCard glow={sgt?.verified ? ['#10B981', '#C26BFF'] : ['#5B4DFF', '#22D3EE']}>
+            <Row style={{ alignItems: 'center' }}>
+              <View>
+                <Avatar name={name.replace(/^[^a-z0-9]+/i, '') || 'T'} seed={wallet.address} size={60} />
+                {sgt?.verified ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      right: -2,
+                      bottom: -2,
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      backgroundColor: colors.profit,
+                      borderWidth: 2,
+                      borderColor: colors.ink,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="checkmark" size={12} color="#fff" />
+                  </View>
+                ) : null}
               </View>
-              {settings.cluster === 'devnet' ? <Pill tone="amber">Devnet</Pill> : null}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{ fontFamily: fonts.display, fontSize: 22, color: '#fff', letterSpacing: -0.5 }}
+                >
+                  {name}
+                </Text>
+                <CopyAddress address={wallet.address} />
+              </View>
             </Row>
             {sgt?.verified ? (
               <View style={{ gap: space.sm }}>
                 <SgtBadge {...sgt} />
-                <Pill tone="profit" icon="ribbon-outline">
-                  Verified Seeker Merchant · 0% Fee
+                <Pill tone="profit" icon="ribbon-outline" solid>
+                  Verified Seeker Merchant · 0% fee
                 </Pill>
               </View>
             ) : (
-              <Button variant="secondary" icon="shield-checkmark-outline" loading={verifying} onPress={verify}>
+              <Button
+                variant="secondary"
+                size="md"
+                icon="shield-checkmark-outline"
+                loading={verifying}
+                onPress={verify}
+              >
                 Verify my Seeker
               </Button>
             )}
-            <Button variant="ghost" onPress={() => void disconnectWallet()}>
-              Disconnect
-            </Button>
-          </>
+          </InkCard>
         ) : (
-          <>
-            <T variant="h3">Connect your wallet</T>
-            <T variant="muted">Uses your Seeker’s built-in wallet, or any Solana wallet on this phone.</T>
+          <Glass strong padding={space.xl}>
+            <View style={{ alignItems: 'center', gap: space.sm }}>
+              <Logo size={64} />
+              <T variant="h2" center>
+                Connect your wallet
+              </T>
+              <T variant="small" center>
+                Uses your Seeker’s built-in wallet, or any Solana wallet on this phone.
+              </T>
+            </View>
             <SeekerConnectButton enabled={!wallet.busy} onPress={connect} style={{ height: 56 }} theme="light" />
-          </>
+          </Glass>
         )}
-      </Card>
+      </Reveal>
+
       {message ? (
         <Banner
           tone={message.tone}
@@ -125,79 +234,161 @@ export default function Profile() {
         />
       ) : null}
 
-      <Card>
-        <T variant="h3">Get paid in</T>
-        <Segmented
-          value={settings.settlementAsset}
-          onChange={(v) => updateSettings({ settlementAsset: v })}
-          options={[
-            { value: 'USDC', label: 'USDC (dollar)' },
-            { value: 'SKR', label: 'SKR (Seeker)' },
-          ]}
-        />
-        <Divider />
-        <T variant="h3">Your currency</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          {SUPPORTED_FIATS.map((f: FiatCode) => (
-            <Chip
-              key={f}
-              label={`${FIAT_FLAGS[f]} ${f}`}
-              active={settings.fiat === f}
-              onPress={() => updateSettings({ fiat: f })}
-            />
-          ))}
+      <Group label="Getting paid" i={2}>
+        <View style={{ gap: space.sm, paddingVertical: space.md }}>
+          <Row>
+            <IconBubble icon="wallet" tone="brand" size={36} />
+            <View style={{ flex: 1 }}>
+              <T variant="label">Settle in</T>
+              <T variant="small">What lands in your wallet when you’re paid</T>
+            </View>
+          </Row>
+          <Segmented
+            value={settings.settlementAsset}
+            onChange={(v) => updateSettings({ settlementAsset: v })}
+            options={[
+              { value: 'USDC', label: 'USDC', icon: 'logo-usd' },
+              { value: 'SKR', label: 'SKR', icon: 'phone-portrait-outline' },
+            ]}
+          />
         </View>
-      </Card>
-
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T variant="h3">Demo Mode</T>
-            <T variant="small">Sample wallet on devnet. Live prices, no real funds.</T>
+        <Sep />
+        <View style={{ gap: space.sm, paddingVertical: space.md }}>
+          <Row>
+            <IconBubble icon="globe-outline" tone="blue" size={36} />
+            <View style={{ flex: 1 }}>
+              <T variant="label">Your currency</T>
+              <T variant="small">Amounts are typed and shown in this</T>
+            </View>
+          </Row>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {SUPPORTED_FIATS.map((f: FiatCode) => (
+              <Chip
+                key={f}
+                label={`${FIAT_FLAGS[f]} ${f}`}
+                active={settings.fiat === f}
+                onPress={() => updateSettings({ fiat: f })}
+              />
+            ))}
           </View>
-          <Switch
-            value={settings.demo}
-            onValueChange={(v) => {
-              setDemo(v)
+        </View>
+      </Group>
+
+      <Group label="Network" i={3}>
+        <ListItem
+          icon="flask"
+          tone="amber"
+          title="Demo mode"
+          subtitle="Sample wallet on devnet. Live prices, no real funds."
+          right={
+            <Switch
+              tone="amber"
+              value={settings.demo}
+              onValueChange={(v) => {
+                setDemo(v)
+                void onClusterChanged()
+              }}
+            />
+          }
+        />
+        <Sep />
+        <View style={{ gap: space.sm, paddingVertical: space.md }}>
+          <Row>
+            <IconBubble icon="git-network-outline" tone="teal" size={36} />
+            <View style={{ flex: 1 }}>
+              <T variant="label">Solana cluster</T>
+              <T variant="small">Devnet is for testing with free SOL</T>
+            </View>
+          </Row>
+          <Segmented
+            value={settings.cluster}
+            onChange={(v) => {
+              updateSettings({ cluster: v, demo: v === 'mainnet' ? false : settings.demo })
               void onClusterChanged()
             }}
-            trackColor={{ true: colors.teal, false: colors.border }}
+            options={[
+              { value: 'mainnet', label: 'Mainnet', icon: 'planet-outline' },
+              { value: 'devnet', label: 'Devnet', icon: 'construct-outline' },
+            ]}
           />
-        </Row>
-        <Divider />
-        <T variant="h3">Network</T>
-        <Segmented
-          value={settings.cluster}
-          onChange={(v) => {
-            updateSettings({ cluster: v, demo: v === 'mainnet' ? false : settings.demo })
-            void onClusterChanged()
-          }}
-          options={[
-            { value: 'mainnet', label: 'Mainnet' },
-            { value: 'devnet', label: 'Devnet' },
-          ]}
-        />
-      </Card>
+        </View>
+      </Group>
 
-      <Card style={{ paddingVertical: space.sm }}>
+      <Group label="Feel" i={4}>
         <ListItem
+          icon="musical-notes"
+          tone="brand"
+          title="Sounds"
+          subtitle="Taps, scans and the payment chime"
+          right={
+            <Switch
+              value={settings.sounds}
+              onValueChange={(v) => {
+                updateSettings({ sounds: v })
+                if (v) feel.select()
+              }}
+            />
+          }
+        />
+        <Sep />
+        <ListItem
+          icon="pulse"
+          tone="blue"
+          title="Haptics"
+          subtitle="Gentle vibrations on key moments"
+          right={
+            <Switch
+              tone="blue"
+              value={settings.haptics}
+              onValueChange={(v) => {
+                updateSettings({ haptics: v })
+                if (v) feel.select()
+              }}
+            />
+          }
+        />
+      </Group>
+
+      <Group label="More" i={5}>
+        <ListItem
+          icon="sparkles"
+          tone="teal"
           title="Wallet clean-up"
           subtitle="Recover SOL trapped in old token accounts"
           onPress={() => router.push('/recover')}
         />
+        <Sep />
         <ListItem
+          icon="play-circle"
+          tone="brand"
           title="Replay the intro"
           onPress={() => {
             updateSettings({ onboarded: false })
             router.replace('/onboarding')
           }}
         />
+        <Sep />
         <ListItem
+          icon="information-circle"
+          tone="neutral"
           title="About TapSettle"
           subtitle={`Version ${Constants.expoConfig?.version ?? '1.0.0'}`}
-          onPress={() => Linking.openURL('https://connex123.github.io/Tapsettle-seeker')}
+          onPress={() => Linking.openURL(SITE)}
         />
-      </Card>
+        {wallet.address ? (
+          <>
+            <Sep />
+            <ListItem icon="log-out-outline" danger title="Disconnect wallet" onPress={() => void disconnectWallet()} />
+          </>
+        ) : null}
+      </Group>
+
+      <Reveal i={6}>
+        <View style={{ alignItems: 'center', gap: 4, paddingTop: space.sm }}>
+          <Logo size={28} />
+          <T variant="small">TapSettle · made for Seeker</T>
+        </View>
+      </Reveal>
     </Screen>
   )
 }

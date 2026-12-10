@@ -42,6 +42,8 @@ Every CoinGecko call happens in `apps/api`, against `https://pro-api.coingecko.c
 | **Scam & impostor guard** (fake "SKR" with fake liquidity is blocked) | `/onchain/networks/solana/tokens/{mint}/info` (GT score, honeypot, mint/freeze authority) + `/tokens/{mint}?include=top_pools` (reserve) | 5 min / 60 s |
 | **Burn Safety Oracle**: which dust is safe to close for rent | Same token info + pools; unindexed tokens are never auto-selected | 5 min |
 | **Exact-out swap sizing** (first Jupiter guess) | `/onchain/simple/networks/solana/token_price/{a,b}` | 15 s |
+| **Wallet tab: live markets** (SOL / USDC / SKR price, 24h change, market cap, volume, 7-day chart) | `/coins/markets?sparkline=true&price_change_percentage=24h`; SKR's coin id read from its GeckoTerminal token record | 60 s |
+| **Wallet tab: portfolio + per-token safety sheet** (value, unrealized PnL, spendable profit, trust gauge, mint/freeze authority, holders, top pools) | Wallet balances + PnL above, plus token info + top pools | 30 s – 5 min |
 | **Live prices on screen** | **WebSocket** `wss://stream.coingecko.com/v1` channel `OnchainSimpleTokenPrice`, fanned out to phones over SSE | live |
 
 Quota discipline: **one** WebSocket for all users (ref-counted subscriptions, ≤100 tokens, sleeps after 15 min idle, REST fallback every 15 s if it drops), stale-while-revalidate caching with in-flight de-duplication, an hourly call budget, and `Retry-After`-aware back-off. `GET /health` shows live call counts.
@@ -61,6 +63,8 @@ Every screen with prices, PnL or safety verdicts shows **"Market & safety data p
 | `GET /api/identity/resolve/:handle`, `/reverse/:addr` | `.skr` names + Seeker Genesis Token badge |
 | `POST /api/siws/nonce`, `/api/siws/verify`, `GET /api/session` | Sign-In With Solana, server-verified, SGT-gated merchant badge |
 | `GET /api/stream/prices?mints=` | Live CoinGecko prices over SSE |
+| `GET /api/markets` | SOL / USDC / SKR market rows with 7-day sparklines |
+| `GET /api/token/:mint/safety` | GeckoTerminal trust score, honeypot, authorities, holders, top pools |
 
 Any Solana Pay wallet (Phantom, Solflare…) can pay a TapSettle QR. The backend spots the `reference` key on-chain, so the merchant still gets Paid ✓.
 

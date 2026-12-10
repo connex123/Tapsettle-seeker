@@ -1,38 +1,108 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, useWindowDimensions, View } from 'react-native'
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { api } from '@/lib/api'
 import { $settings, setDemo, updateSettings } from '@/state/settings'
-import { Banner, Button, Card, Row, Screen, T } from '@/ui/kit'
-import { colors, space, toneColors, type Tone } from '@/ui/theme'
+import { Aurora } from '@/ui/aurora'
+import { feel } from '@/ui/feedback'
+import { CoverIllustration, CurrencyIllustration, ProfitIllustration } from '@/ui/illustrations'
+import { Banner, Button, Row, T } from '@/ui/kit'
+import { Logo } from '@/ui/logo'
+import { PressableScale, Enter } from '@/ui/motion'
+import { colors, fonts, space } from '@/ui/theme'
 
-const CARDS: { tone: Tone; icon: 'trending-up' | 'layers' | 'globe-outline'; title: string; body: string }[] = [
+const SLIDES = [
   {
-    tone: 'profit',
-    icon: 'trending-up',
-    title: 'Pay with your profits',
-    body: 'TapSettle suggests the tokens you’re up on, checked for scams with CoinGecko.',
+    kicker: 'Pay from profits',
+    title: 'Spend your gains,\nkeep your stack.',
+    body: 'TapSettle suggests the tokens you’re up on — every one checked for scams with CoinGecko.',
+    Art: ProfitIllustration,
   },
   {
-    tone: 'teal',
-    icon: 'layers',
-    title: 'A little short? Covered.',
-    body: 'We find SOL trapped in old token accounts and dust, and use it to cover the gap — safely.',
+    kicker: 'Shortfall Cover',
+    title: 'A little short?\nWe’ve got it.',
+    body: 'We find SOL trapped in old token accounts and use it to cover the gap — nothing you value is touched.',
+    Art: CoverIllustration,
   },
   {
-    tone: 'blue',
-    icon: 'globe-outline',
-    title: 'Get paid in your currency',
-    body: 'Charge ₦, €, $, £ or ₱. You receive exactly that amount in USDC or SKR.',
+    kicker: 'Get paid anywhere',
+    title: 'Charge in your\nown currency.',
+    body: 'Charge ₦, €, $, £ or ₱. You receive exactly that amount in USDC or SKR, verified on-chain.',
+    Art: CurrencyIllustration,
   },
 ]
 
+function Slide({ i, x, width }: { i: number; x: SharedValue<number>; width: number }) {
+  const s = SLIDES[i]!
+  const art = useAnimatedStyle(() => {
+    const p = x.value / width - i
+    return {
+      opacity: interpolate(Math.abs(p), [0, 0.8], [1, 0], Extrapolation.CLAMP),
+      transform: [{ translateX: p * -90 }, { scale: interpolate(Math.abs(p), [0, 1], [1, 0.82], Extrapolation.CLAMP) }],
+    }
+  })
+  const copy = useAnimatedStyle(() => {
+    const p = x.value / width - i
+    return {
+      opacity: interpolate(Math.abs(p), [0, 0.6], [1, 0], Extrapolation.CLAMP),
+      transform: [{ translateX: p * 40 }],
+    }
+  })
+  return (
+    <View style={{ width, paddingHorizontal: 24 }}>
+      <Animated.View style={art}>
+        <s.Art />
+      </Animated.View>
+      <Animated.View style={[{ gap: 10, marginTop: space.sm }, copy]}>
+        <T variant="overline" style={{ color: colors.brand }}>
+          {s.kicker}
+        </T>
+        <Text
+          style={{ fontFamily: fonts.display, fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text }}
+        >
+          {s.title}
+        </Text>
+        <T variant="muted" style={{ fontSize: 16, lineHeight: 23 }}>
+          {s.body}
+        </T>
+      </Animated.View>
+    </View>
+  )
+}
+
+function Dot({ i, x, width }: { i: number; x: SharedValue<number>; width: number }) {
+  const style = useAnimatedStyle(() => {
+    const d = Math.abs(x.value / width - i)
+    return {
+      width: interpolate(d, [0, 1], [26, 8], Extrapolation.CLAMP),
+      opacity: interpolate(d, [0, 1], [1, 0.3], Extrapolation.CLAMP),
+    }
+  })
+  return <Animated.View style={[{ height: 8, borderRadius: 4, backgroundColor: colors.brand }, style]} />
+}
+
 export default function Onboarding() {
+  const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const x = useSharedValue(0)
+  const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    x.value = e.contentOffset.x
+  })
 
   const finish = () => {
     updateSettings({ onboarded: true })
@@ -75,59 +145,65 @@ export default function Onboarding() {
   }
 
   return (
-    <Screen>
-      <View style={{ paddingTop: space.xl, gap: space.sm }}>
-        <Row gap={space.sm}>
-          <View
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              backgroundColor: colors.text,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="flash" size={22} color="#fff" />
-          </View>
-          <T variant="h2">TapSettle</T>
-        </Row>
-        <T variant="hero" style={{ fontSize: 34, lineHeight: 40 }}>
-          Tap or scan to pay with any token.
-        </T>
-      </View>
-      {CARDS.map((c) => (
-        <Card key={c.title}>
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: toneColors[c.tone].bg,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Ionicons name={c.icon} size={22} color={toneColors[c.tone].solid} />
-            </View>
-            <View style={{ flex: 1, gap: 4 }}>
-              <T variant="h3">{c.title}</T>
-              <T variant="muted">{c.body}</T>
-            </View>
+    <View style={{ flex: 1 }}>
+      <Aurora name="onboarding" />
+      <View style={{ flex: 1, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.lg }}>
+        <Enter variant="fade" style={{ paddingHorizontal: 24 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Row gap={10}>
+              <Logo size={38} />
+              <Text style={{ fontFamily: fonts.display, fontSize: 21, letterSpacing: -0.5, color: colors.text }}>
+                TapSettle
+              </Text>
+            </Row>
+            <PressableScale onPress={finish} accessibilityRole="button" style={{ padding: 8 }}>
+              <T variant="label" style={{ color: colors.textSecondary }}>
+                Skip
+              </T>
+            </PressableScale>
           </Row>
-        </Card>
-      ))}
-      {error ? <Banner tone="red" icon="alert-circle" title="Demo unavailable" body={error} /> : null}
-      <Button icon="play" loading={busy} onPress={tryDemo} tone="teal">
-        Try the demo
-      </Button>
-      <T variant="small" style={{ textAlign: 'center' }}>
-        Demo runs on devnet with a sample wallet. Prices are live. No real funds move.
-      </T>
-      <Pressable onPress={finish} style={{ alignSelf: 'center', padding: space.md }} accessibilityRole="button">
-        <Text style={{ fontSize: 16, fontWeight: '600', color: colors.textSecondary }}>Skip — use my wallet</Text>
-      </Pressable>
-    </Screen>
+        </Enter>
+
+        <Animated.ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          onMomentumScrollEnd={(e) => {
+            const p = Math.round(e.nativeEvent.contentOffset.x / width)
+            if (p !== page) {
+              setPage(p)
+              feel.select()
+            }
+          }}
+          style={{ flexGrow: 0, marginTop: space.lg }}
+        >
+          {SLIDES.map((_, i) => (
+            <Slide key={i} i={i} x={x} width={width} />
+          ))}
+        </Animated.ScrollView>
+
+        <View style={{ flex: 1 }} />
+
+        <Enter variant="up" delay={250} style={{ paddingHorizontal: 24, gap: space.md }}>
+          <Row gap={6} style={{ justifyContent: 'center', marginBottom: space.sm }}>
+            {SLIDES.map((_, i) => (
+              <Dot key={i} i={i} x={x} width={width} />
+            ))}
+          </Row>
+          {error ? <Banner tone="red" icon="alert-circle" title="Demo unavailable" body={error} /> : null}
+          <Button icon="sparkles" loading={busy} onPress={tryDemo}>
+            Try the demo
+          </Button>
+          <Button variant="secondary" icon="wallet-outline" onPress={finish}>
+            Use my wallet
+          </Button>
+          <T variant="small" center>
+            The demo runs on devnet with a sample wallet. Prices are live; no real funds move.
+          </T>
+        </Enter>
+      </View>
+    </View>
   )
 }

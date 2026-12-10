@@ -10,6 +10,10 @@ export type GuardIssue =
   | 'reference_mismatch'
   | 'request_not_open'
   | 'request_expired'
+  /** This phone is in Demo mode but the request is real: a demo can't pay it. */
+  | 'real_request_in_demo'
+  /** Demo mode can't pay a non-TapSettle Solana Pay code. */
+  | 'external_in_demo'
 
 export type GuardResult = {
   /** Block payment entirely. */
@@ -47,4 +51,31 @@ export const GUARD_MESSAGES: Record<GuardIssue, string> = {
   reference_mismatch: 'This code doesn’t match the merchant’s request.',
   request_not_open: 'This payment request is already paid or no longer valid. Ask the merchant for a new code.',
   request_expired: 'This payment request expired. Ask the merchant for a new code.',
+  real_request_in_demo:
+    'This is a real payment request, and this phone is in Demo mode. Turn Demo mode off in Profile and connect your wallet to pay it.',
+  external_in_demo:
+    'Demo mode only pays TapSettle demo requests. Turn Demo mode off in Profile to pay this code with your wallet.',
+}
+
+/** Issues that mean "wrong mode on this phone", not "suspicious code". */
+export const MODE_ISSUES: GuardIssue[] = ['real_request_in_demo', 'external_in_demo']
+
+/**
+ * The payment request, not the phone, decides demo vs real. A demo request is always paid as a
+ * demo (whatever this phone's setting); a phone in Demo mode must never "pay" a real request,
+ * which would show the payer a success while the merchant receives nothing.
+ */
+export function paymentMode(
+  phoneDemo: boolean,
+  intent: IntentView | null,
+  external: boolean,
+): { demo: boolean; issue: GuardIssue | null } {
+  if (intent) return { demo: intent.demo === true, issue: phoneDemo && !intent.demo ? 'real_request_in_demo' : null }
+  if (external && phoneDemo) return { demo: true, issue: 'external_in_demo' }
+  return { demo: phoneDemo, issue: null }
+}
+
+/** Fold a mode issue into the QR guard's result. */
+export function withModeIssue(guard: GuardResult, issue: GuardIssue | null): GuardResult {
+  return issue ? { ...guard, blocked: true, issues: [...guard.issues, issue] } : guard
 }

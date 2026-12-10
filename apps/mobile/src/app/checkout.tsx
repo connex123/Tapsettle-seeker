@@ -1,91 +1,113 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Linking, Text, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 
 import { ShortfallSheet } from '@/features/checkout/shortfall-sheet'
 import { TokenPicker } from '@/features/checkout/token-picker'
 import { useCheckout } from '@/features/checkout/use-checkout'
-import { GUARD_MESSAGES } from '@/features/pay/guard'
+import { GUARD_MESSAGES, MODE_ISSUES } from '@/features/pay/guard'
 import { explorerTx, formatSol, formatToken, formatUsd, shortAddress } from '@/lib/format'
 import { connectWallet, walletErrorMessage } from '@/state/wallet'
-import { Attribution, Banner, Button, Card, Pill, Row, Screen, SgtBadge, Steps, T } from '@/ui/kit'
-import { colors, space } from '@/ui/theme'
+import { Celebration } from '@/ui/celebrate'
+import {
+  Attribution,
+  Avatar,
+  Banner,
+  Button,
+  Divider,
+  Glass,
+  IconBubble,
+  NetworkPill,
+  Pill,
+  Row,
+  Screen,
+  SgtBadge,
+  SheetHeader,
+  Steps,
+  T,
+} from '@/ui/kit'
+import { Reveal, Skeleton, useShake, Enter } from '@/ui/motion'
+import { SlideToConfirm } from '@/ui/slide-to-confirm'
+import { colors, fonts, space } from '@/ui/theme'
+
+function QuoteRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <T variant="muted">{label}</T>
+      <T variant={strong ? 'number' : 'label'}>{value}</T>
+    </Row>
+  )
+}
 
 export default function CheckoutScreen() {
   const { uri } = useLocalSearchParams<{ uri: string }>()
   const c = useCheckout(String(uri ?? ''))
   const [connectError, setConnectError] = useState<string | null>(null)
+  const { style: shakeStyle, shake } = useShake()
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/pay'))
+  const blocked = !!c.guard?.blocked
+  useEffect(() => {
+    if (blocked) shake()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked])
+
+  const merchantName = c.intent?.label ?? c.externalIdentity?.skr ?? (c.target ? shortAddress(c.target.merchant) : '')
 
   if (c.result) {
+    const r = c.result
     return (
-      <Screen scroll={false}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl }}>
-          <View
-            style={{
-              width: 112,
-              height: 112,
-              borderRadius: 56,
-              backgroundColor: colors.profit,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="checkmark" size={64} color="#fff" />
-          </View>
-          <T variant="hero" style={{ fontSize: 36 }}>
-            {c.result.confirming ? 'Sent' : 'Paid'}
-          </T>
-          <T variant="h2">{c.fiatDisplay}</T>
-          <T variant="muted" style={{ textAlign: 'center' }}>
-            {`to ${c.intent?.label ?? c.externalIdentity?.label ?? (c.target ? shortAddress(c.target.merchant) : '')}${c.result.confirming ? ' · confirming on-chain' : ''}`}
-          </T>
-          {c.result.recoveredLamports > 0n ? (
-            <Pill tone="teal" icon="layers">{`+${formatSol(c.result.recoveredLamports)} recovered`}</Pill>
-          ) : null}
-          {c.result.profitUsedUsd ? (
+      <Celebration
+        title={r.confirming ? 'Payment sent' : 'Paid'}
+        amount={c.fiatDisplay}
+        subtitle={`to ${merchantName}${r.confirming ? ' · confirming on-chain' : ' · settled on Solana'}`}
+        sound="paid"
+        actions={
+          <>
+            {r.signature ? (
+              <Button
+                variant="secondary"
+                icon="open-outline"
+                onPress={() => Linking.openURL(explorerTx(r.signature!, c.cluster))}
+              >
+                View on Solscan
+              </Button>
+            ) : null}
+            <Button icon="checkmark" onPress={() => router.replace('/receipts')}>
+              Done
+            </Button>
+            {r.profitUsedUsd ? <Attribution /> : null}
+          </>
+        }
+      >
+        <View style={{ gap: space.sm, alignItems: 'center' }}>
+          {r.profitUsedUsd ? (
             <Pill
               tone="profit"
               icon="trending-up"
-            >{`Used +${formatUsd(c.result.profitUsedUsd)} of profit on ${c.token?.symbol}`}</Pill>
+              solid
+            >{`Used +${formatUsd(r.profitUsedUsd)} of profit on ${c.token?.symbol}`}</Pill>
           ) : null}
-          {c.demo ? <Pill tone="amber">Demo payment · no real funds moved</Pill> : null}
-          {c.result.signature ? (
-            <Button
-              variant="ghost"
-              icon="open-outline"
-              onPress={() => Linking.openURL(explorerTx(c.result!.signature!, c.cluster))}
-            >
-              View on Solscan
-            </Button>
+          {r.recoveredLamports > 0n ? (
+            <Pill tone="teal" icon="layers">{`+${formatSol(r.recoveredLamports)} recovered to cover fees`}</Pill>
+          ) : null}
+          {c.demo ? (
+            <Pill tone="amber" icon="flask">
+              Demo payment · no real funds moved
+            </Pill>
           ) : null}
         </View>
-        <View style={{ padding: space.lg }}>
-          <Button onPress={() => router.replace('/receipts')}>Done</Button>
-        </View>
-      </Screen>
+      </Celebration>
     )
   }
 
-  const header = (
-    <Row style={{ justifyContent: 'space-between' }}>
-      <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close" style={{ padding: 4 }}>
-        <Ionicons name="close" size={28} color={colors.text} />
-      </Pressable>
-      {c.demo ? (
-        <Pill tone="amber">Demo · devnet</Pill>
-      ) : c.cluster === 'devnet' ? (
-        <Pill tone="amber">Devnet</Pill>
-      ) : null}
-    </Row>
-  )
+  const header = <SheetHeader onClose={close} right={<NetworkPill demo={c.demo} cluster={c.cluster} />} />
 
   if (c.parseError) {
     return (
-      <Screen>
+      <Screen aurora="pay">
         {header}
         <Banner tone="red" icon="close-circle" title="Can’t pay this code" body={c.parseError} />
       </Screen>
@@ -94,96 +116,149 @@ export default function CheckoutScreen() {
 
   if (c.intentLoading || !c.guard) {
     return (
-      <Screen>
+      <Screen aurora="pay">
         {header}
-        <ActivityIndicator style={{ marginTop: 80 }} color={colors.text} />
+        <View style={{ alignItems: 'center', gap: space.md, paddingTop: space.xl }}>
+          <Skeleton width={64} height={64} radius={32} />
+          <Skeleton width={160} height={18} />
+          <Skeleton width={220} height={44} radius={14} />
+        </View>
+        <Skeleton height={64} radius={24} />
+        <Skeleton height={180} radius={24} />
       </Screen>
     )
   }
 
-  const merchantName = c.intent?.label ?? c.externalIdentity?.skr ?? (c.target ? shortAddress(c.target.merchant) : '')
   const sgt = c.intent?.merchant.sgt ?? c.externalIdentity?.sgt
 
   return (
-    <Screen footer={<Attribution />}>
-      {header}
-
-      <View style={{ alignItems: 'center', gap: space.sm }}>
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            borderRadius: 32,
-            backgroundColor: '#E2E8F0',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <T variant="h2">{merchantName.slice(0, 1).toUpperCase()}</T>
+    <Screen aurora="pay" footer={<Attribution />} header={header}>
+      <Reveal i={0}>
+        <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.sm }}>
+          <Avatar name={merchantName} size={68} />
+          <T variant="h3">{merchantName}</T>
+          {sgt ? <SgtBadge {...sgt} /> : null}
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{
+              fontFamily: fonts.display,
+              fontSize: 52,
+              lineHeight: 58,
+              letterSpacing: -1.6,
+              color: colors.text,
+              marginTop: 4,
+            }}
+          >
+            {c.fiatDisplay}
+          </Text>
+          <T variant="small">{`Merchant receives ${formatToken(c.tokenAmount, c.asset)}`}</T>
         </View>
-        <T variant="h3">{merchantName}</T>
-        {sgt ? <SgtBadge {...sgt} /> : null}
-        <T variant="hero">{c.fiatDisplay}</T>
-        <T variant="muted">{`Merchant receives ${formatToken(c.tokenAmount, c.asset)}`}</T>
-      </View>
+      </Reveal>
 
       {/* A3: QR-swap / fake-sticker protection */}
-      {c.guard.blocked ? (
-        <Banner
-          tone="red"
-          icon="warning"
-          title="Don’t pay this code"
-          body={c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}
-        />
-      ) : c.guard.external ? (
-        <Banner
-          tone="amber"
-          icon="alert-circle"
-          title="Unregistered request — paying a raw address"
-          body="This code wasn’t made by TapSettle, so we can’t confirm the merchant. Check the name above before paying."
-        />
-      ) : (
-        <Banner
-          tone="profit"
-          icon="shield-checkmark"
-          title="Verified request"
-          body="This code matches the merchant’s payment request."
-        />
-      )}
+      <Reveal i={1}>
+        <Animated.View style={shakeStyle}>
+          {c.guard.blocked && c.guard.issues.every((i) => MODE_ISSUES.includes(i)) ? (
+            <Glass tint="rgba(245,158,11,0.08)">
+              <Row style={{ alignItems: 'flex-start' }}>
+                <IconBubble icon="flask" tone="amber" size={36} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T variant="label">Demo mode is on</T>
+                  <T variant="small">{c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}</T>
+                </View>
+              </Row>
+              <Button size="md" variant="secondary" icon="settings-outline" onPress={() => router.replace('/profile')}>
+                Open Profile
+              </Button>
+            </Glass>
+          ) : c.guard.blocked ? (
+            <Banner
+              tone="red"
+              icon="warning"
+              title="Don’t pay this code"
+              body={c.guard.issues
+                .filter((i) => !MODE_ISSUES.includes(i))
+                .map((i) => GUARD_MESSAGES[i])
+                .join(' ')}
+            />
+          ) : c.guard.external ? (
+            <Banner
+              tone="amber"
+              icon="alert-circle"
+              title="Unregistered request"
+              body="This code wasn’t made by TapSettle, so we can’t confirm the merchant. Check the name above before paying."
+            />
+          ) : (
+            <Glass tint="rgba(16,185,129,0.08)" padding={space.md}>
+              <Row>
+                <IconBubble icon="shield-checkmark" tone="profit" size={34} />
+                <View style={{ flex: 1 }}>
+                  <T variant="label" style={{ color: colors.profitText }}>
+                    Verified request
+                  </T>
+                  <T variant="small">Matches the merchant’s signed payment request.</T>
+                </View>
+              </Row>
+            </Glass>
+          )}
+        </Animated.View>
+      </Reveal>
 
       {c.guard.blocked ? null : !c.payer ? (
-        <Card>
-          <T variant="h3">Connect a wallet to pay</T>
-          <SeekerConnectButton
-            onPress={async () => {
-              setConnectError(null)
-              try {
-                await connectWallet()
-              } catch (e) {
-                setConnectError(walletErrorMessage(e))
-              }
-            }}
-            style={{ height: 56 }}
-            theme="light"
-          />
-          {connectError ? (
-            <T variant="small" style={{ color: colors.redText }}>
-              {connectError}
-            </T>
-          ) : null}
-        </Card>
+        <Reveal i={2}>
+          <Glass strong>
+            <Row>
+              <IconBubble icon="wallet" tone="brand" />
+              <View style={{ flex: 1 }}>
+                <T variant="h3">Connect to pay</T>
+                <T variant="small">Use your Seeker’s built-in wallet.</T>
+              </View>
+            </Row>
+            <SeekerConnectButton
+              onPress={async () => {
+                setConnectError(null)
+                try {
+                  await connectWallet()
+                } catch (e) {
+                  setConnectError(walletErrorMessage(e))
+                }
+              }}
+              style={{ height: 56 }}
+              theme="light"
+            />
+            {connectError ? (
+              <T variant="small" style={{ color: colors.redText }}>
+                {connectError}
+              </T>
+            ) : null}
+          </Glass>
+        </Reveal>
       ) : (
         <>
           {c.isDemoPayer ? (
-            <Pill tone="amber" icon="flask-outline">
-              Sample wallet — connect yours in Profile for a real signature
-            </Pill>
+            <Reveal i={2}>
+              <Pill tone="amber" icon="flask-outline">
+                Sample wallet — connect yours in Profile for a real signature
+              </Pill>
+            </Reveal>
           ) : null}
-          {c.payableLoading ? <ActivityIndicator color={colors.text} /> : null}
-          {c.payableError ? <Banner tone="red" icon="alert-circle" title={c.payableError} /> : null}
-          {c.payable ? (
-            <TokenPicker data={c.payable} selected={c.token?.mint ?? null} onSelect={c.setChosenMint} />
-          ) : null}
+
+          <Reveal i={3}>
+            {c.payableLoading ? (
+              <View style={{ gap: space.sm }}>
+                <Skeleton width={90} height={12} />
+                <Skeleton height={92} radius={24} />
+                <Skeleton height={68} radius={20} />
+                <Skeleton height={68} radius={20} />
+              </View>
+            ) : null}
+            {c.payableError ? <Banner tone="red" icon="alert-circle" title={c.payableError} /> : null}
+            {c.payable ? (
+              <TokenPicker data={c.payable} selected={c.token?.mint ?? null} onSelect={c.setChosenMint} />
+            ) : null}
+          </Reveal>
+
           {c.payable && !c.token ? (
             <Banner
               tone="amber"
@@ -202,54 +277,74 @@ export default function CheckoutScreen() {
           ) : null}
 
           {c.token && !c.isDirect && !c.isExternal ? (
-            <Card>
-              {c.quoteLoading ? (
-                <Row>
-                  <ActivityIndicator color={colors.text} />
-                  <T variant="muted">Finding the best price…</T>
-                </Row>
-              ) : c.quote ? (
-                <>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <T variant="muted">You pay</T>
-                    <T variant="label">{formatToken(c.quote.inAmountUi, c.token.symbol)}</T>
-                  </Row>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <T variant="muted">Value</T>
-                    <T variant="label">{formatUsd(c.quote.inAmountUsd)}</T>
-                  </Row>
-                  <T variant="small">{`Includes ≤${(c.quote.overshootBps / 100).toFixed(2)}% price buffer — the merchant always gets the full amount.${c.quote.gasless ? ' Network fee paid by Jupiter.' : ''}`}</T>
-                </>
-              ) : c.quoteError ? (
-                <T variant="small" style={{ color: colors.redText }}>
-                  {c.quoteError}
-                </T>
-              ) : null}
-            </Card>
+            <Enter variant="up">
+              <Glass>
+                {c.quoteLoading ? (
+                  <View style={{ gap: space.md }}>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <Skeleton width={80} height={14} />
+                      <Skeleton width={110} height={18} />
+                    </Row>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <Skeleton width={60} height={14} />
+                      <Skeleton width={70} height={18} />
+                    </Row>
+                    <T variant="small">Finding the best price across Solana…</T>
+                  </View>
+                ) : c.quote ? (
+                  <Enter variant="fade" style={{ gap: space.md }}>
+                    <QuoteRow label="You pay" value={formatToken(c.quote.inAmountUi, c.token.symbol)} strong />
+                    <QuoteRow label="Value" value={formatUsd(c.quote.inAmountUsd)} />
+                    <Divider />
+                    <Row gap={8} style={{ alignItems: 'flex-start' }}>
+                      <IconBubble icon="shield-half-outline" tone="blue" size={26} soft />
+                      <T variant="small" style={{ flex: 1 }}>
+                        {`Includes ≤${(c.quote.overshootBps / 100).toFixed(2)}% price buffer — the merchant always gets the full amount.${c.quote.gasless ? ' Network fee paid by Jupiter.' : ''}`}
+                      </T>
+                    </Row>
+                  </Enter>
+                ) : c.quoteError ? (
+                  <T variant="small" style={{ color: colors.redText }}>
+                    {c.quoteError}
+                  </T>
+                ) : null}
+              </Glass>
+            </Enter>
           ) : null}
 
           {c.shortLamports > 0n ? (
-            <ShortfallSheet
-              shortLamports={c.shortLamports}
-              scan={c.reclaim}
-              plan={c.plan}
-              forced={c.forced}
-              onToggle={c.toggleForced}
-              solUsd={c.solUsd}
-              loading={c.reclaimLoading}
-            />
+            <Enter variant="up">
+              <ShortfallSheet
+                shortLamports={c.shortLamports}
+                scan={c.reclaim}
+                plan={c.plan}
+                forced={c.forced}
+                onToggle={c.toggleForced}
+                solUsd={c.solUsd}
+                loading={c.reclaimLoading}
+              />
+            </Enter>
           ) : null}
 
           {c.steps.length ? (
-            <Card>
-              <Steps steps={c.steps} />
-            </Card>
+            <Enter variant="up">
+              <Glass strong>
+                <T variant="overline">Settling</T>
+                <Steps steps={c.steps} />
+              </Glass>
+            </Enter>
           ) : null}
           {c.payError ? <Banner tone="red" icon="alert-circle" title={c.payError} /> : null}
 
-          <Button disabled={!c.canPay} loading={c.paying} onPress={c.pay} icon="lock-closed">
-            {`Pay ${c.fiatDisplay}`}
-          </Button>
+          <Reveal i={5}>
+            <SlideToConfirm
+              label={`Slide to pay ${c.fiatDisplay}`}
+              disabled={!c.canPay}
+              loading={c.paying}
+              onConfirm={c.pay}
+              icon="lock-closed"
+            />
+          </Reveal>
         </>
       )}
     </Screen>

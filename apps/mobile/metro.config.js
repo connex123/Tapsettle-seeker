@@ -18,4 +18,18 @@ uniwindConfig.cacheStores = ({ FileStore }) => [
   new FileStore({ root: path.join(__dirname, 'node_modules', '.cache', 'metro') }),
 ]
 
+// Web preview only (see web-preview/README.md): swap Android-only native modules for stand-ins.
+// Android/iOS resolution is untouched.
+const WEB_SHIMS = {
+  '@solana-mobile/seeker-connect-react-native': 'web-preview/shims/seeker-connect.js',
+  'react-native-nfc-manager': 'web-preview/shims/nfc-manager.js',
+}
+const baseResolve = uniwindConfig.resolver.resolveRequest
+uniwindConfig.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && WEB_SHIMS[moduleName]) {
+    return { type: 'sourceFile', filePath: path.join(__dirname, WEB_SHIMS[moduleName]) }
+  }
+  return (baseResolve ?? context.resolveRequest)(context, moduleName, platform)
+}
+
 module.exports = uniwindConfig

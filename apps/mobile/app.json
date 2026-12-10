@@ -2,12 +2,16 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F8FAFC",
+        "backgroundColor": "#1E86F0",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
       "package": "com.tapsettle.seeker",
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -16,7 +20,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "versionCode": 3
+      "versionCode": 5
     },
     "experiments": {
       "reactCompiler": true,
@@ -42,9 +46,9 @@
         {
           "android": {
             "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+            "imageWidth": 96
           },
-          "backgroundColor": "#F8FAFC"
+          "backgroundColor": "#EEF1F8"
         }
       ],
       "expo-status-bar",
@@ -68,15 +72,25 @@
           "color": "#0F172A"
         }
       ],
-      "./plugins/with-shortcuts-tile"
+      "./plugins/with-shortcuts-tile",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      "expo-image"
     ],
     "scheme": "tapsettle",
     "slug": "tapsettle",
     "userInterfaceStyle": "light",
     "web": {
       "favicon": "./assets/images/favicon.png",
-      "output": "static"
+      "output": "single"
     },
-    "version": "0.3.0"
+    "version": "0.4.1"
   }
 }

@@ -79,6 +79,48 @@ export type PayableTokens = {
   attribution: string
 }
 
+export type MarketAsset = {
+  key: 'SOL' | 'USDC' | 'SKR'
+  mint: string
+  coingeckoId: string | null
+  name: string
+  symbol: string
+  imageUrl: string | null
+  priceUsd: number | null
+  change24hPct: number | null
+  marketCapUsd: number | null
+  volume24hUsd: number | null
+  sparkline7d: number[]
+}
+
+export type Markets = { assets: MarketAsset[]; asOf: number; attribution: string }
+
+export type TokenSafety = {
+  mint: string
+  name: string | null
+  symbol: string | null
+  imageUrl: string | null
+  gtScore: number | null
+  gtVerified: boolean
+  isHoneypot: boolean
+  hasMintAuthority: boolean | null
+  hasFreezeAuthority: boolean | null
+  holdersCount: number | null
+  priceUsd: number | null
+  totalReserveUsd: number | null
+  topPools: { name: string; reserveUsd: number | null }[]
+  attribution: string
+}
+
+/** One live price tick from the backend's CoinGecko WebSocket hub. */
+export type PriceTick = {
+  mint: string
+  usd: number
+  change24hPct: number | null
+  ts: number
+  source: 'ws' | 'rest'
+}
+
 export type BurnVerdictView = {
   mint: string
   verdict: 'SAFE_TO_BURN' | 'UNINDEXED_MANUAL_ONLY' | 'PROTECTED_DO_NOT_BURN'
@@ -150,6 +192,11 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       call<PayableTokens>(
         `/api/wallet/${enc(wallet)}/payable-tokens?targetUsd=${targetUsd.toFixed(2)}&settlementMint=${enc(settlementMint)}`,
       ),
+    /** Whole-wallet view (no bill amount): holdings, PnL and safety buckets. */
+    portfolio: (wallet: string, settlementMint: string) =>
+      call<PayableTokens>(`/api/wallet/${enc(wallet)}/payable-tokens?settlementMint=${enc(settlementMint)}`),
+    markets: () => call<Markets>('/api/markets'),
+    tokenSafety: (mint: string) => call<TokenSafety>(`/api/token/${enc(mint)}/safety`),
     /** Burn Safety Oracle, chunked to the backend's 20-per-call limit. */
     async burnVerdicts(
       candidates: { mint: string; uiAmount: number; recoverableRentUsd: number }[],

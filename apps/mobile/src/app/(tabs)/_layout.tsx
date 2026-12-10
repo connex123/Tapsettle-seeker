@@ -1,22 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { Redirect, router } from 'expo-router'
 import { useEffect } from 'react'
 import { Tabs } from 'expo-router/js-tabs'
-import type { ComponentProps } from 'react'
 
 import { $settings, updateSettings, useSettings } from '@/state/settings'
 import { useWallet } from '@/state/wallet'
 import { api } from '@/lib/api'
 import { loadReclaimOptions, planRecoverSafe } from '@/features/checkout/engine'
-import { colors } from '@/ui/theme'
-
-type Icon = ComponentProps<typeof Ionicons>['name']
-const tab = (title: string, icon: Icon, active: Icon) => ({
-  title,
-  tabBarIcon: ({ color, focused, size }: { color: unknown; focused: boolean; size: number }) => (
-    <Ionicons color={color as string} name={focused ? active : icon} size={size} />
-  ),
-})
+import { GlassTabBar } from '@/ui/tabbar'
 
 export default function TabsLayout() {
   const { onboarded } = useSettings()
@@ -47,20 +37,19 @@ export default function TabsLayout() {
   if (!onboarded) return <Redirect href="/onboarding" />
   return (
     <Tabs
+      tabBar={(props) => <GlassTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: colors.canvas },
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors.textMuted,
+        sceneStyle: { backgroundColor: 'transparent' },
         tabBarHideOnKeyboard: true,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, height: 64, paddingTop: 6 },
+        animation: 'shift',
       }}
     >
-      <Tabs.Screen name="pay" options={tab('Pay', 'scan-outline', 'scan')} />
-      <Tabs.Screen name="receive" options={tab('Receive', 'qr-code-outline', 'qr-code')} />
-      <Tabs.Screen name="receipts" options={tab('Receipts', 'receipt-outline', 'receipt')} />
-      <Tabs.Screen name="profile" options={tab('Profile', 'person-circle-outline', 'person-circle')} />
+      <Tabs.Screen name="pay" options={{ title: 'Pay' }} />
+      <Tabs.Screen name="receive" options={{ title: 'Receive' }} />
+      <Tabs.Screen name="wallet" options={{ title: 'Wallet' }} />
+      <Tabs.Screen name="receipts" options={{ title: 'Receipts' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   )
 }
