@@ -7,7 +7,7 @@ import type { FiatCode } from '@/lib/constants'
 import { rpcFor } from '@/lib/rpc'
 import { DEMO_PAYER, DEMO_SOL_LAMPORTS } from '@/demo/fixtures'
 import { address } from '@solana/kit'
-import { formatFiat, formatUsd } from '@/lib/format'
+import { formatFiat, formatPrice, formatUsd } from '@/lib/format'
 import { useSettings } from '@/state/settings'
 
 /** Settlement prices in the chosen fiat (CoinGecko via the backend), refreshed every 15 s. */
@@ -93,5 +93,9 @@ export function useMoney() {
   const { fiat } = useSettings()
   const fx = useFx(fiat)
   const rate = fx.data?.fiatPerUsd
-  return (usd: number) => (fiat === 'USD' || !rate ? formatUsd(usd) : formatFiat(usd * rate, fiat))
+  const local = fiat !== 'USD' && !!rate
+  const money = (usd: number) => (local ? formatFiat(usd * rate, fiat) : formatUsd(usd))
+  /** A token's unit price in the same currency, keeping precision for micro-caps. */
+  const price = (usd: number) => (local ? formatPrice(usd * rate, fiat) : formatPrice(usd))
+  return Object.assign(money, { price })
 }

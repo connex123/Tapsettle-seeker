@@ -120,7 +120,7 @@ function TokenRow({ t, live, onPress }: { t: PayableToken; live?: number; onPres
             <T variant="label">{t.symbol}</T>
             {t.bucket === 'profit' ? <Ionicons name="sparkles" size={12} color={colors.profit} /> : null}
           </Row>
-          <T variant="small" numberOfLines={1}>{`${formatToken(t.balance, '')}· ${formatPrice(price)}`}</T>
+          <T variant="small" numberOfLines={1}>{`${formatToken(t.balance, '')}· ${money.price(price)}`}</T>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           <Text style={{ fontFamily: fonts.displaySemi, fontSize: 15, color: colors.text }}>{money(value)}</Text>

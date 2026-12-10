@@ -49,6 +49,7 @@ export function demoPayableTokens(targetUsd: number, solUsd: number, skrUsd: num
     t({
       mint: JUP,
       symbol: 'JUP',
+      imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489',
       name: 'Jupiter',
       priceUsd: 0.41,
       valueUsd: jupValue,
@@ -64,6 +65,7 @@ export function demoPayableTokens(targetUsd: number, solUsd: number, skrUsd: num
     t({
       mint: SKR_MINT,
       symbol: 'SKR',
+      imageUrl: 'https://coin-images.coingecko.com/coins/images/70974/large/seeker-logo.jpg?1764922774',
       name: 'Seeker',
       priceUsd: skrUsd,
       valueUsd: targetUsd * 0.4,
@@ -73,6 +75,7 @@ export function demoPayableTokens(targetUsd: number, solUsd: number, skrUsd: num
     t({
       mint: BONK,
       symbol: 'BONK',
+      imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587',
       name: 'Bonk',
       priceUsd: 0.00002,
       decimals: 5,
@@ -85,6 +88,7 @@ export function demoPayableTokens(targetUsd: number, solUsd: number, skrUsd: num
     t({
       mint: '11111111111111111111111111111111',
       symbol: 'SOL',
+      imageUrl: 'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756',
       name: 'Solana',
       priceUsd: solUsd,
       decimals: 9,
@@ -96,6 +100,7 @@ export function demoPayableTokens(targetUsd: number, solUsd: number, skrUsd: num
     t({
       mint: USDC_MINT,
       symbol: 'USDC',
+      imageUrl: 'https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602',
       name: 'USD Coin',
       valueUsd: targetUsd * 0.3,
       isCore: true,
