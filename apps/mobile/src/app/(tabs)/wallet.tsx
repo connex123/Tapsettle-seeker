@@ -12,8 +12,8 @@ import { TokenSheet } from '@/features/wallet/token-sheet'
 import type { MarketAsset, PayableToken } from '@/lib/api'
 import { WSOL_MINT } from '@/lib/constants'
 import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
-import { setDemo, useSettings } from '@/state/settings'
-import { onClusterChanged, useWallet } from '@/state/wallet'
+import { useSettings } from '@/state/settings'
+import { enterDemo, useWallet } from '@/state/wallet'
 import { Sparkline } from '@/ui/illustrations'
 import {
   Attribution,
@@ -284,8 +284,7 @@ export default function Wallet() {
               variant="ghost"
               icon="flask-outline"
               onPress={() => {
-                setDemo(true)
-                void onClusterChanged()
+                void enterDemo()
               }}
             >
               Try with the demo wallet

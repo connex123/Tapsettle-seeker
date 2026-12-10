@@ -733,19 +733,37 @@ export function ListItem({
   )
 }
 
-export function Stat({ label, value, tone, dark }: { label: string; value: ReactNode; tone?: Tone; dark?: boolean }) {
+export function Stat({
+  label,
+  value,
+  tone,
+  dark,
+  lines,
+}: {
+  label: string
+  value: ReactNode
+  tone?: Tone
+  dark?: boolean
+  /** Several short values (e.g. one per currency), each on its own line. */
+  lines?: string[]
+}) {
+  const color = dark ? '#fff' : tone ? toneColors[tone].fg : colors.text
   return (
-    <View style={{ gap: 4, flex: 1, minWidth: 120 }}>
+    <View style={{ gap: 4, flex: 1, minWidth: 120, paddingRight: space.sm }}>
       <T variant="overline" style={dark && { color: colors.onInkFaint }}>
         {label}
       </T>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        style={[type.h2, { color: dark ? '#fff' : tone ? toneColors[tone].fg : colors.text }]}
-      >
-        {value}
-      </Text>
+      {lines && lines.length > 1 ? (
+        lines.map((l) => (
+          <Text key={l} numberOfLines={1} style={[type.h3, { color }]}>
+            {l}
+          </Text>
+        ))
+      ) : (
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[type.h2, { color }]}>
+          {lines?.[0] ?? value}
+        </Text>
+      )}
     </View>
   )
 }

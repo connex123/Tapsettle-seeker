@@ -4,7 +4,7 @@ import { map } from 'nanostores'
 
 import { api } from '@/lib/api'
 
-import { $settings, updateSettings } from './settings'
+import { $settings, setDemo, updateSettings } from './settings'
 
 /**
  * Wallet via Seeker Connect (the Seeker's built-in wallet, or any Mobile Wallet Adapter wallet).
@@ -36,8 +36,19 @@ async function ensureConfigured() {
   return configuring
 }
 
+/**
+ * One mode at a time, so the app never mixes sample and real data:
+ * - Demo mode: the sample wallet on devnet, and no real wallet connected.
+ * - A connected wallet: its real data, never Demo mode.
+ */
+
 /** Silent restore on launch: reads the cached authorization, never opens the wallet. */
 export async function restoreWallet() {
+  const s = $settings.get()
+  if (s.demo || !s.walletAutoRestore) {
+    $wallet.set({ ...$wallet.get(), address: null, ready: true })
+    return
+  }
   try {
     await ensureConfigured()
     const auth = await SeekerConnect.restore()
@@ -53,10 +64,16 @@ export async function restoreWallet() {
 export async function connectWallet(): Promise<string | null> {
   $wallet.setKey('busy', true)
   try {
+    // Leaving Demo mode for a real wallet: Demo forced devnet, so go back to mainnet.
+    if ($settings.get().demo) {
+      updateSettings({ demo: false, cluster: 'mainnet' })
+      configuring = null
+    }
     await ensureConfigured()
     const auth = await SeekerConnect.connect()
     const address = auth.accounts[0]?.address ?? null
     $wallet.set({ ...$wallet.get(), address, supportsSignAndSend: auth.capabilities.supportsSignAndSendTransactions })
+    updateSettings({ walletAutoRestore: true })
     return address
   } finally {
     $wallet.setKey('busy', false)
@@ -64,13 +81,28 @@ export async function connectWallet(): Promise<string | null> {
 }
 
 export async function disconnectWallet() {
+  // Forget the wallet locally first, and stop launch or a network switch from restoring it.
+  // The SDK keeps one authorization per network, so without this a wallet could come back.
+  $wallet.setKey('address', null)
+  updateSettings({ sessionToken: null, walletAutoRestore: false })
   try {
     await SeekerConnect.disconnect()
-  } finally {
-    // Forget the wallet locally even if the SDK call fails, so the app never shows a stale address.
-    $wallet.setKey('address', null)
-    updateSettings({ sessionToken: null })
+  } catch {
+    // Already forgotten locally.
   }
+}
+
+/** Switch to Demo mode: disconnects any real wallet first, then runs the sample wallet on devnet. */
+export async function enterDemo() {
+  if ($wallet.get().address) await disconnectWallet()
+  setDemo(true)
+  configuring = null
+}
+
+/** Leave Demo mode without connecting a wallet. */
+export async function leaveDemo() {
+  setDemo(false)
+  configuring = null
 }
 
 /** Cluster changed: the cached authorization is chain-specific, so reconfigure and re-restore. */

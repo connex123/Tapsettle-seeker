@@ -28,7 +28,7 @@ function totalsByFiat(list: Receipt[], kind: Receipt['kind']) {
   const t = new Map<FiatCode, number>()
   for (const r of list)
     if (r.kind === kind && r.fiat && r.fiatAmount) t.set(r.fiat, (t.get(r.fiat) ?? 0) + Number(r.fiatAmount))
-  return [...t].map(([f, v]) => formatFiat(v, f, { compact: true })).join(' + ')
+  return [...t].map(([f, v]) => formatFiat(v, f, { compact: true }))
 }
 
 const KIND: Record<Receipt['kind'], { icon: 'arrow-down' | 'arrow-up' | 'sparkles'; tone: Tone }> = {
@@ -192,8 +192,8 @@ export default function Receipts() {
           </View>
           <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg }}>
-            <Stat dark label="Paid" value={paid || '—'} />
-            <Stat dark label="Received" value={received || '—'} />
+            <Stat dark label="Paid" value="—" lines={paid} />
+            <Stat dark label="Received" value="—" lines={received} />
             <Stat dark label="Recovered" value={recovered > 0n ? formatSol(recovered) : '—'} />
             <Stat dark label="Profit spent" value={profit > 0 ? formatUsd(profit) : '—'} />
           </View>

@@ -10,10 +10,12 @@ import { Linking, Text, View } from 'react-native'
 import { api } from '@/lib/api'
 import { SUPPORTED_FIATS, type FiatCode } from '@/lib/constants'
 import { FIAT_FLAGS, shortAddress } from '@/lib/format'
-import { setDemo, updateSettings, useSettings } from '@/state/settings'
+import { updateSettings, useSettings } from '@/state/settings'
 import {
   connectWallet,
   disconnectWallet,
+  enterDemo,
+  leaveDemo,
   onClusterChanged,
   useWallet,
   verifySeeker,
@@ -104,7 +106,7 @@ function CopyAddress({ address }: { address: string }) {
 export default function Profile() {
   const settings = useSettings()
   const wallet = useWallet()
-  const [message, setMessage] = useState<{ tone: 'red' | 'profit'; text: string } | null>(null)
+  const [message, setMessage] = useState<{ tone: 'red' | 'profit'; text: string; connect?: boolean } | null>(null)
   const [verifying, setVerifying] = useState(false)
 
   const identity = useQuery({
@@ -120,8 +122,14 @@ export default function Profile() {
       await connectWallet()
     } catch (e) {
       const m = walletErrorMessage(e)
-      if (m) setMessage({ tone: 'red', text: m })
+      if (m) setMessage({ tone: 'red', text: m, connect: true })
     }
+  }
+
+  const disconnect = async () => {
+    setMessage(null)
+    await disconnectWallet()
+    feel.select()
   }
 
   const verify = async () => {
@@ -188,7 +196,26 @@ export default function Profile() {
                 >
                   {name}
                 </Text>
-                <CopyAddress address={wallet.address} />
+                <Row gap={8}>
+                  <CopyAddress address={wallet.address} />
+                  <PressableScale
+                    onPress={disconnect}
+                    accessibilityRole="button"
+                    accessibilityLabel="Disconnect wallet"
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.medium,
+                        fontSize: 12.5,
+                        color: colors.onInkMuted,
+                        paddingHorizontal: 8,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      Disconnect
+                    </Text>
+                  </PressableScale>
+                </Row>
               </View>
             </Row>
             {sgt?.verified ? (
@@ -226,7 +253,7 @@ export default function Profile() {
         )}
       </Reveal>
 
-      {message ? (
+      {message && !(message.connect && wallet.address) ? (
         <Banner
           tone={message.tone}
           icon={message.tone === 'red' ? 'alert-circle' : 'checkmark-circle'}
@@ -283,15 +310,19 @@ export default function Profile() {
           icon="flask"
           tone="amber"
           title="Demo mode"
-          subtitle="Sample wallet on devnet. Live prices, no real funds."
+          subtitle={
+            wallet.address
+              ? 'Sample wallet on devnet. Turning it on disconnects your wallet.'
+              : 'Sample wallet on devnet. Live prices, no real funds.'
+          }
           right={
             <Switch
               tone="amber"
               label="Demo mode"
               value={settings.demo}
               onValueChange={(v) => {
-                setDemo(v)
-                void onClusterChanged()
+                setMessage(null)
+                void (v ? enterDemo() : leaveDemo())
               }}
             />
           }
@@ -385,7 +416,7 @@ export default function Profile() {
         {wallet.address ? (
           <>
             <Sep />
-            <ListItem icon="log-out-outline" danger title="Disconnect wallet" onPress={() => void disconnectWallet()} />
+            <ListItem icon="log-out-outline" danger title="Disconnect wallet" onPress={() => void disconnect()} />
           </>
         ) : null}
       </Group>
