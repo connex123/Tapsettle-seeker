@@ -8,7 +8,7 @@ import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { useMoney } from '@/data/hooks'
 import { useTokenSafety } from '@/data/market'
 import type { PayableToken } from '@/lib/api'
-import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
+import { formatCompactUsd, formatPct, formatToken } from '@/lib/format'
 import { feel } from '@/ui/feedback'
 import { Attribution, IconButton, Pill, Row, T, TokenAvatar } from '@/ui/kit'
 import { Skeleton, Enter } from '@/ui/motion'
@@ -243,7 +243,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
           <View style={{ alignItems: 'center' }}>
             <Attribution />
           </View>
-          <T variant="small" center>{`Price ${formatPrice(s?.priceUsd ?? token.priceUsd)} · refreshed live`}</T>
+          <T variant="small" center>{`Price ${money.price(s?.priceUsd ?? token.priceUsd)} · refreshed live`}</T>
         </ScrollView>
       </Enter>
     </Modal>

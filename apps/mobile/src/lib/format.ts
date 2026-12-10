@@ -75,14 +75,21 @@ export const FIAT_FLAGS: Record<FiatCode, string> = {
 }
 
 /** A token's unit price: cents for big prices, more precision for micro-caps. */
-export function formatPrice(usd: number): string {
-  const a = Math.abs(usd)
+export function formatPrice(amount: number, fiat: FiatCode = 'USD'): string {
+  const a = Math.abs(amount)
   const digits = a >= 1 ? 2 : a >= 0.01 ? 4 : a >= 0.0001 ? 6 : 8
-  const body = new Intl.NumberFormat('en', {
-    minimumFractionDigits: Math.min(2, digits),
-    maximumFractionDigits: digits,
-  }).format(usd)
-  return `$${body}`
+  const opts = { minimumFractionDigits: Math.min(2, digits), maximumFractionDigits: digits }
+  if (fiat === 'USD') return `$${new Intl.NumberFormat('en', opts).format(amount)}`
+  try {
+    return new Intl.NumberFormat('en', {
+      ...opts,
+      style: 'currency',
+      currency: fiat,
+      currencyDisplay: 'narrowSymbol',
+    }).format(amount)
+  } catch {
+    return `${new Intl.NumberFormat('en', opts).format(amount)} ${fiat}`
+  }
 }
 
 /** $1.2K / $3.4M / $5.6B. */
