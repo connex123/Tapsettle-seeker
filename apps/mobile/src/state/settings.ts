@@ -17,6 +17,8 @@ export type Settings = {
   /** UI sound effects and haptic feedback. */
   sounds: boolean
   haptics: boolean
+  /** False after the user disconnects: never silently bring a wallet back on launch. */
+  walletAutoRestore: boolean
 }
 
 const DEFAULTS: Settings = {
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   sessionToken: null,
   sounds: true,
   haptics: true,
+  walletAutoRestore: true,
 }
 
 const KEY = 'settings.v1'

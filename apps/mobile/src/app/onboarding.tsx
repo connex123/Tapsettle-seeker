@@ -14,7 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { sampleBill } from '@/features/showcase/showcase'
 import { api } from '@/lib/api'
-import { $settings, setDemo, updateSettings } from '@/state/settings'
+import { $settings, updateSettings } from '@/state/settings'
+import { enterDemo } from '@/state/wallet'
 import { Aurora } from '@/ui/aurora'
 import { feel } from '@/ui/feedback'
 import { CoverIllustration, CurrencyIllustration, ProfitIllustration } from '@/ui/illustrations'
@@ -114,7 +115,7 @@ export default function Onboarding() {
   const tryDemo = async () => {
     setBusy(true)
     setError(null)
-    setDemo(true)
+    await enterDemo()
     updateSettings({ onboarded: true })
     try {
       const fiat = $settings.get().fiat

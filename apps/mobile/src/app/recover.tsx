@@ -11,8 +11,8 @@ import { latestLifetime, loadReclaimOptions, planRecoverSafe, reclaimWires } fro
 import { friendlyError } from '@/features/checkout/use-checkout'
 import { explorerTx, formatSol, lamportsToSol } from '@/lib/format'
 import { addReceipt } from '@/state/receipts'
-import { setDemo, useSettings } from '@/state/settings'
-import { onClusterChanged, useWallet, walletPort } from '@/state/wallet'
+import { useSettings } from '@/state/settings'
+import { enterDemo, useWallet, walletPort } from '@/state/wallet'
 import { Celebration } from '@/ui/celebrate'
 import {
   Attribution,
@@ -198,8 +198,7 @@ export default function Recover() {
             variant="ghost"
             icon="flask-outline"
             onPress={() => {
-              setDemo(true)
-              void onClusterChanged()
+              void enterDemo()
             }}
           >
             Try with the demo wallet
