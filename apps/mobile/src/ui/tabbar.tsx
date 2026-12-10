@@ -14,6 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { feel } from './feedback'
+import { TAB_BAR_HEIGHT, tabBarBottom } from './layout'
 import { PressableScale } from './motion'
 import { colors, fonts, gradients, motion, shadows } from './theme'
 
@@ -84,7 +85,7 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab }: Bott
   }))
 
   return (
-    <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
+    <View pointerEvents="box-none" style={[s.wrap, { bottom: tabBarBottom(insets.bottom) }]}>
       <View style={s.bar} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <LinearGradient
           colors={['rgba(255,255,255,0.92)', 'rgba(255,255,255,0.74)']}
@@ -138,7 +139,7 @@ const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16 },
   bar: {
     flexDirection: 'row',
-    height: 70,
+    height: TAB_BAR_HEIGHT,
     borderRadius: 28,
     padding: 6,
     overflow: 'hidden',

@@ -1,10 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
   cancelAnimation,
   Easing,
-  FadeInDown,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
@@ -61,18 +60,53 @@ export function PressableScale({
   )
 }
 
+export type EnterVariant = 'up' | 'fade' | 'zoom' | 'slide'
+
+/**
+ * Entrance animation driven by our own shared value (not Reanimated layout animations,
+ * which can freeze a view invisible on the new architecture if the screen re-renders or
+ * is detached mid-animation). A JS fail-safe forces the final state regardless.
+ */
+export function Enter({
+  delay = 0,
+  variant = 'up',
+  children,
+  style,
+  ...rest
+}: {
+  delay?: number
+  variant?: EnterVariant
+  children?: ReactNode
+  style?: StyleProp<ViewStyle>
+} & Omit<ComponentProps<typeof Animated.View>, 'style' | 'children'>) {
+  const p = useSharedValue(0)
+  useEffect(() => {
+    p.set(
+      withDelay(delay, withTiming(1, { duration: variant === 'slide' ? 340 : 460, easing: Easing.out(Easing.cubic) })),
+    )
+    const failSafe = setTimeout(() => p.set(1), delay + 900)
+    return () => clearTimeout(failSafe)
+  }, [p, delay, variant])
+  const a = useAnimatedStyle(() => {
+    const v = p.value
+    if (variant === 'fade') return { opacity: v }
+    if (variant === 'zoom') return { opacity: v, transform: [{ scale: 0.86 + 0.14 * v }] }
+    if (variant === 'slide') return { transform: [{ translateY: (1 - v) * 420 }] }
+    return { opacity: v, transform: [{ translateY: (1 - v) * 18 }] }
+  })
+  return (
+    <Animated.View {...rest} style={[style, a]}>
+      {children}
+    </Animated.View>
+  )
+}
+
 /** Sections float up into place one after another when a screen opens. */
 export function Reveal({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <Animated.View
-      entering={FadeInDown.delay(80 + i * motion.stagger)
-        .springify()
-        .damping(motion.springSoft.damping)
-        .stiffness(motion.springSoft.stiffness)}
-      style={style}
-    >
+    <Enter delay={60 + i * motion.stagger} style={style}>
       {children}
-    </Animated.View>
+    </Enter>
   )
 }
 

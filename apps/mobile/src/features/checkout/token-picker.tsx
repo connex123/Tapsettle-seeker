@@ -2,23 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOut,
-  interpolateColor,
-  LinearTransition,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  ZoomIn,
-  ZoomOut,
-} from 'react-native-reanimated'
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import type { PayableToken, PayableTokens } from '@/lib/api'
 import { formatUsd } from '@/lib/format'
 import { Pill, Row, SectionLabel, T, TokenAvatar } from '@/ui/kit'
-import { PressableScale } from '@/ui/motion'
+import { PressableScale, Enter } from '@/ui/motion'
 import { colors, fonts, gradients, shadows, space } from '@/ui/theme'
 
 const BLOCK_COPY: Record<NonNullable<PayableToken['blockReason']>, string> = {
@@ -33,7 +22,7 @@ function Check({ on }: { on: boolean }) {
   return (
     <View style={s.checkWrap}>
       {on ? (
-        <Animated.View entering={ZoomIn.springify().damping(11)} exiting={ZoomOut.duration(120)} style={s.checkOn}>
+        <Enter variant="zoom" style={s.checkOn}>
           <LinearGradient
             colors={gradients.brand}
             start={{ x: 0, y: 0 }}
@@ -41,7 +30,7 @@ function Check({ on }: { on: boolean }) {
             style={StyleSheet.absoluteFill}
           />
           <Ionicons name="checkmark" size={15} color="#fff" />
-        </Animated.View>
+        </Enter>
       ) : (
         <View style={s.checkOff} />
       )}
@@ -60,12 +49,7 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
     backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.92)']),
   }))
   return (
-    <Animated.View
-      entering={FadeInDown.delay(60 + i * 45)
-        .springify()
-        .damping(16)}
-      layout={LinearTransition}
-    >
+    <Enter variant="up" delay={60 + i * 45}>
       <PressableScale
         onPress={onPress}
         disabled={disabled}
@@ -103,14 +87,14 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
           <Check on={selected} />
         </Animated.View>
       </PressableScale>
-    </Animated.View>
+    </Enter>
   )
 }
 
 /** The hero option: a token you're in profit on. */
 function FeaturedCard({ t, selected, onPress }: { t: PayableToken; selected: boolean; onPress: () => void }) {
   return (
-    <Animated.View entering={FadeInDown.springify().damping(15)}>
+    <Enter variant="up">
       <PressableScale
         onPress={onPress}
         sound="select"
@@ -150,7 +134,7 @@ function FeaturedCard({ t, selected, onPress }: { t: PayableToken; selected: boo
           </Row>
         </View>
       </PressableScale>
-    </Animated.View>
+    </Enter>
   )
 }
 
@@ -191,7 +175,7 @@ export function TokenPicker({
       ) : null}
       {showBlocked
         ? data.buckets.blocked.map((t) => (
-            <Animated.View key={t.mint} entering={FadeIn} exiting={FadeOut}>
+            <Enter key={t.mint} variant="fade">
               <Row style={{ paddingHorizontal: space.sm }}>
                 <Pill tone="red" icon="warning-outline">
                   {t.symbol}
@@ -200,7 +184,7 @@ export function TokenPicker({
                   {t.blockReason ? BLOCK_COPY[t.blockReason] : t.headline}
                 </T>
               </Row>
-            </Animated.View>
+            </Enter>
           ))
         : null}
     </View>

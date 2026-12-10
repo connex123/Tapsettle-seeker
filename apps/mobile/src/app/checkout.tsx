@@ -2,12 +2,12 @@ import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 
 import { ShortfallSheet } from '@/features/checkout/shortfall-sheet'
 import { TokenPicker } from '@/features/checkout/token-picker'
 import { useCheckout } from '@/features/checkout/use-checkout'
-import { GUARD_MESSAGES } from '@/features/pay/guard'
+import { GUARD_MESSAGES, MODE_ISSUES } from '@/features/pay/guard'
 import { explorerTx, formatSol, formatToken, formatUsd, shortAddress } from '@/lib/format'
 import { connectWallet, walletErrorMessage } from '@/state/wallet'
 import { Celebration } from '@/ui/celebrate'
@@ -28,7 +28,7 @@ import {
   Steps,
   T,
 } from '@/ui/kit'
-import { Reveal, Skeleton, useShake } from '@/ui/motion'
+import { Reveal, Skeleton, useShake, Enter } from '@/ui/motion'
 import { SlideToConfirm } from '@/ui/slide-to-confirm'
 import { colors, fonts, space } from '@/ui/theme'
 
@@ -159,12 +159,28 @@ export default function CheckoutScreen() {
       {/* A3: QR-swap / fake-sticker protection */}
       <Reveal i={1}>
         <Animated.View style={shakeStyle}>
-          {c.guard.blocked ? (
+          {c.guard.blocked && c.guard.issues.every((i) => MODE_ISSUES.includes(i)) ? (
+            <Glass tint="rgba(245,158,11,0.08)">
+              <Row style={{ alignItems: 'flex-start' }}>
+                <IconBubble icon="flask" tone="amber" size={36} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T variant="label">Demo mode is on</T>
+                  <T variant="small">{c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}</T>
+                </View>
+              </Row>
+              <Button size="md" variant="secondary" icon="settings-outline" onPress={() => router.replace('/profile')}>
+                Open Profile
+              </Button>
+            </Glass>
+          ) : c.guard.blocked ? (
             <Banner
               tone="red"
               icon="warning"
               title="Don’t pay this code"
-              body={c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}
+              body={c.guard.issues
+                .filter((i) => !MODE_ISSUES.includes(i))
+                .map((i) => GUARD_MESSAGES[i])
+                .join(' ')}
             />
           ) : c.guard.external ? (
             <Banner
@@ -261,7 +277,7 @@ export default function CheckoutScreen() {
           ) : null}
 
           {c.token && !c.isDirect && !c.isExternal ? (
-            <Animated.View entering={FadeInDown.springify().damping(16)}>
+            <Enter variant="up">
               <Glass>
                 {c.quoteLoading ? (
                   <View style={{ gap: space.md }}>
@@ -276,7 +292,7 @@ export default function CheckoutScreen() {
                     <T variant="small">Finding the best price across Solana…</T>
                   </View>
                 ) : c.quote ? (
-                  <Animated.View entering={FadeIn} style={{ gap: space.md }}>
+                  <Enter variant="fade" style={{ gap: space.md }}>
                     <QuoteRow label="You pay" value={formatToken(c.quote.inAmountUi, c.token.symbol)} strong />
                     <QuoteRow label="Value" value={formatUsd(c.quote.inAmountUsd)} />
                     <Divider />
@@ -286,18 +302,18 @@ export default function CheckoutScreen() {
                         {`Includes ≤${(c.quote.overshootBps / 100).toFixed(2)}% price buffer — the merchant always gets the full amount.${c.quote.gasless ? ' Network fee paid by Jupiter.' : ''}`}
                       </T>
                     </Row>
-                  </Animated.View>
+                  </Enter>
                 ) : c.quoteError ? (
                   <T variant="small" style={{ color: colors.redText }}>
                     {c.quoteError}
                   </T>
                 ) : null}
               </Glass>
-            </Animated.View>
+            </Enter>
           ) : null}
 
           {c.shortLamports > 0n ? (
-            <Animated.View entering={FadeInDown.springify().damping(16)}>
+            <Enter variant="up">
               <ShortfallSheet
                 shortLamports={c.shortLamports}
                 scan={c.reclaim}
@@ -307,16 +323,16 @@ export default function CheckoutScreen() {
                 solUsd={c.solUsd}
                 loading={c.reclaimLoading}
               />
-            </Animated.View>
+            </Enter>
           ) : null}
 
           {c.steps.length ? (
-            <Animated.View entering={FadeInDown.springify().damping(16)}>
+            <Enter variant="up">
               <Glass strong>
                 <T variant="overline">Settling</T>
                 <Steps steps={c.steps} />
               </Glass>
-            </Animated.View>
+            </Enter>
           ) : null}
           {c.payError ? <Banner tone="red" icon="alert-circle" title={c.payError} /> : null}
 

@@ -1,15 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useEffect, type ComponentProps } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  SlideInDown,
-  useAnimatedProps,
-  useSharedValue,
-  withDelay,
-  withSpring,
-} from 'react-native-reanimated'
+import Animated, { useAnimatedProps, useSharedValue, withDelay, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
@@ -18,7 +10,7 @@ import type { PayableToken } from '@/lib/api'
 import { formatCompactUsd, formatPct, formatPrice, formatToken, formatUsd } from '@/lib/format'
 import { feel } from '@/ui/feedback'
 import { Attribution, IconButton, Pill, Row, T, TokenAvatar } from '@/ui/kit'
-import { Skeleton } from '@/ui/motion'
+import { Skeleton, Enter } from '@/ui/motion'
 import { colors, fonts, radius, space } from '@/ui/theme'
 
 import { LivePrice } from './market-card'
@@ -114,13 +106,10 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View entering={FadeIn.duration(180)} style={st.backdrop}>
+      <Enter variant="fade" style={st.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-      </Animated.View>
-      <Animated.View
-        entering={SlideInDown.springify().damping(20).stiffness(180)}
-        style={[st.sheet, { paddingBottom: insets.bottom + space.lg }]}
-      >
+      </Enter>
+      <Enter variant="slide" style={[st.sheet, { paddingBottom: insets.bottom + space.lg }]}>
         <View style={st.grabber} />
         <ScrollView
           contentContainerStyle={{ gap: space.lg, paddingBottom: space.sm }}
@@ -137,7 +126,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
             <IconButton icon="close" onPress={onClose} label="Close" />
           </Row>
 
-          <Animated.View entering={FadeInDown.delay(80).springify().damping(18)} style={st.panel}>
+          <Enter variant="up" delay={80} style={st.panel}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <View style={{ gap: 2 }}>
                 <T variant="overline">Your balance</T>
@@ -171,9 +160,9 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
                 </T>
               </Row>
             ) : null}
-          </Animated.View>
+          </Enter>
 
-          <Animated.View entering={FadeInDown.delay(160).springify().damping(18)} style={st.panel}>
+          <Enter variant="up" delay={160} style={st.panel}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T variant="h3">Safety check</T>
               {shielded ? (
@@ -228,10 +217,10 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
                 )}
               </>
             )}
-          </Animated.View>
+          </Enter>
 
           {s?.topPools.length ? (
-            <Animated.View entering={FadeInDown.delay(240).springify().damping(18)} style={st.panel}>
+            <Enter variant="up" delay={240} style={st.panel}>
               <T variant="h3">Top pools</T>
               {s.topPools.map((p, i) => (
                 <Row key={`${p.name}-${i}`} style={{ justifyContent: 'space-between' }}>
@@ -241,7 +230,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
                   <T variant="label">{p.reserveUsd ? formatCompactUsd(p.reserveUsd) : '—'}</T>
                 </Row>
               ))}
-            </Animated.View>
+            </Enter>
           ) : null}
 
           {safety.isError && !token.isCore ? (
@@ -254,7 +243,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
           </View>
           <T variant="small" center>{`Price ${formatPrice(s?.priceUsd ?? token.priceUsd)} · refreshed live`}</T>
         </ScrollView>
-      </Animated.View>
+      </Enter>
     </Modal>
   )
 }

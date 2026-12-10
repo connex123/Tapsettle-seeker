@@ -20,7 +20,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "versionCode": 4
+      "versionCode": 5
     },
     "experiments": {
       "reactCompiler": true,
@@ -91,6 +91,6 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "version": "0.4.0"
+    "version": "0.4.1"
   }
 }

@@ -4,7 +4,6 @@ import * as Clipboard from 'expo-clipboard'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated, { FadeIn, FadeInDown, FadeOut, ZoomIn } from 'react-native-reanimated'
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { cancelNfc, nfcSupported, readPaymentTag } from '@/features/pay/nfc'
@@ -14,7 +13,7 @@ import { useSettings } from '@/state/settings'
 import { feel } from '@/ui/feedback'
 import { NfcWaves } from '@/ui/illustrations'
 import { Attribution, Banner, Button, Glass, IconBubble, NetworkPill, Screen, T, Title } from '@/ui/kit'
-import { Float, PressableScale, Reveal } from '@/ui/motion'
+import { Float, PressableScale, Reveal, Enter } from '@/ui/motion'
 import { ScannerOverlay } from '@/ui/scanner'
 import { colors, fonts, gradients, space, type Tone } from '@/ui/theme'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -186,9 +185,9 @@ export default function Pay() {
                 style={StyleSheet.absoluteFill}
               />
               <Float amplitude={6}>
-                <Animated.View entering={ZoomIn.springify().damping(12)}>
+                <Enter variant="zoom">
                   <IconBubble icon="camera" tone="brand" size={68} />
-                </Animated.View>
+                </Enter>
               </Float>
               <View style={{ gap: 6, alignItems: 'center' }}>
                 <Text style={[s.permTitle]}>Scan to pay</Text>
@@ -205,7 +204,7 @@ export default function Pay() {
       </Reveal>
 
       {nfcWaiting ? (
-        <Animated.View entering={FadeInDown.springify().damping(16)} exiting={FadeOut.duration(180)}>
+        <Enter variant="up">
           <Glass strong padding={space.xl}>
             <View style={{ alignItems: 'center', gap: space.md }}>
               <NfcWaves size={150} />
@@ -218,7 +217,7 @@ export default function Pay() {
               </Button>
             </View>
           </Glass>
-        </Animated.View>
+        </Enter>
       ) : (
         <Reveal i={2}>
           <View style={{ flexDirection: 'row', gap: space.md }}>
@@ -231,9 +230,9 @@ export default function Pay() {
       )}
 
       {error ? (
-        <Animated.View entering={FadeIn}>
+        <Enter variant="fade">
           <Banner tone="amber" icon="information-circle" title={error} />
-        </Animated.View>
+        </Enter>
       ) : null}
 
       {settings.demo ? (

@@ -6,7 +6,6 @@ import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Linking, Text, View } from 'react-native'
-import Animated, { ZoomIn } from 'react-native-reanimated'
 
 import { api } from '@/lib/api'
 import { SUPPORTED_FIATS, type FiatCode } from '@/lib/constants'
@@ -42,7 +41,7 @@ import {
   Title,
 } from '@/ui/kit'
 import { Logo } from '@/ui/logo'
-import { PressableScale, Reveal } from '@/ui/motion'
+import { PressableScale, Reveal, Enter } from '@/ui/motion'
 import { colors, fonts, space } from '@/ui/theme'
 
 const SITE = 'https://connex123.github.io/Tapsettle-seeker/'
@@ -91,9 +90,9 @@ function CopyAddress({ address }: { address: string }) {
           {shortAddress(address)}
         </Text>
         {copied ? (
-          <Animated.View entering={ZoomIn.springify()}>
+          <Enter variant="zoom">
             <Ionicons name="checkmark" size={13} color="#7DF9D0" />
-          </Animated.View>
+          </Enter>
         ) : (
           <Ionicons name="copy-outline" size={13} color={colors.onInkMuted} />
         )}

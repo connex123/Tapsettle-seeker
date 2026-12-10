@@ -2,12 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 import type { ReclaimOption, ReclaimPlan, ScanResult } from '@/features/shortfall/types'
 import { formatSol, formatUsd, lamportsToSol } from '@/lib/format'
 import { Glass, IconBubble, Pill, Row, T } from '@/ui/kit'
-import { PressableScale, Skeleton } from '@/ui/motion'
+import { PressableScale, Skeleton, Enter } from '@/ui/motion'
 import { colors, gradients, motion, space } from '@/ui/theme'
 
 const KIND_LABEL: Record<ReclaimOption['kind'], string> = {
@@ -103,12 +103,7 @@ export function ShortfallSheet({
         const on = selectedIds.has(o.id)
         const burn = o.kind === 'burn_close'
         return (
-          <Animated.View
-            key={o.id}
-            entering={FadeInDown.delay(i * 50)
-              .springify()
-              .damping(16)}
-          >
+          <Enter key={o.id} variant="up" delay={i * 50}>
             <PressableScale
               onPress={() => onToggle(o.id)}
               sound="select"
@@ -148,7 +143,7 @@ export function ShortfallSheet({
                 />
               </View>
             </PressableScale>
-          </Animated.View>
+          </Enter>
         )
       })}
 

@@ -3,8 +3,6 @@ import { useState } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import Animated, {
   Extrapolation,
-  FadeIn,
-  FadeInDown,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -21,7 +19,7 @@ import { feel } from '@/ui/feedback'
 import { CoverIllustration, CurrencyIllustration, ProfitIllustration } from '@/ui/illustrations'
 import { Banner, Button, Row, T } from '@/ui/kit'
 import { Logo } from '@/ui/logo'
-import { PressableScale } from '@/ui/motion'
+import { PressableScale, Enter } from '@/ui/motion'
 import { colors, fonts, space } from '@/ui/theme'
 
 const SLIDES = [
@@ -150,7 +148,7 @@ export default function Onboarding() {
     <View style={{ flex: 1 }}>
       <Aurora name="onboarding" />
       <View style={{ flex: 1, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.lg }}>
-        <Animated.View entering={FadeIn.duration(500)} style={{ paddingHorizontal: 24 }}>
+        <Enter variant="fade" style={{ paddingHorizontal: 24 }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row gap={10}>
               <Logo size={38} />
@@ -164,7 +162,7 @@ export default function Onboarding() {
               </T>
             </PressableScale>
           </Row>
-        </Animated.View>
+        </Enter>
 
         <Animated.ScrollView
           horizontal
@@ -188,10 +186,7 @@ export default function Onboarding() {
 
         <View style={{ flex: 1 }} />
 
-        <Animated.View
-          entering={FadeInDown.delay(250).springify().damping(18)}
-          style={{ paddingHorizontal: 24, gap: space.md }}
-        >
+        <Enter variant="up" delay={250} style={{ paddingHorizontal: 24, gap: space.md }}>
           <Row gap={6} style={{ justifyContent: 'center', marginBottom: space.sm }}>
             {SLIDES.map((_, i) => (
               <Dot key={i} i={i} x={x} width={width} />
@@ -207,7 +202,7 @@ export default function Onboarding() {
           <T variant="small" center>
             The demo runs on devnet with a sample wallet. Prices are live; no real funds move.
           </T>
-        </Animated.View>
+        </Enter>
       </View>
     </View>
   )

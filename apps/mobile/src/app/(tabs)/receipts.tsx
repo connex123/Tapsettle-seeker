@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import type { FiatCode } from '@/lib/constants'
 import { dayLabel, explorerTx, formatFiat, formatSol, formatUsd, timeLabel } from '@/lib/format'
@@ -22,7 +21,7 @@ import {
   T,
   Title,
 } from '@/ui/kit'
-import { PressableScale, Reveal } from '@/ui/motion'
+import { PressableScale, Reveal, Enter } from '@/ui/motion'
 import { colors, fonts, space, type Tone } from '@/ui/theme'
 
 function totalsByFiat(list: Receipt[], kind: Receipt['kind']) {
@@ -54,11 +53,7 @@ function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
         ? `Paid ${r.counterparty ?? ''}`
         : `Received${r.counterparty ? ` from ${r.counterparty}` : ''}`
   return (
-    <Animated.View
-      entering={FadeInDown.delay(40 * i)
-        .springify()
-        .damping(17)}
-    >
+    <Enter variant="up" delay={40 * i}>
       <PressableScale
         disabled={!r.signature}
         scaleTo={0.98}
@@ -103,7 +98,7 @@ function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
           </View>
         </Row>
       </PressableScale>
-    </Animated.View>
+    </Enter>
   )
 }
 

@@ -17,12 +17,8 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
-  FadeIn,
-  FadeInDown,
-  FadeOutUp,
   interpolate,
   interpolateColor,
-  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -30,13 +26,13 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
-  ZoomIn,
 } from 'react-native-reanimated'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Aurora } from './aurora'
 import { feel } from './feedback'
-import { PressableScale, PulseDot } from './motion'
+import { useTabBarTop } from './layout'
+import { PressableScale, PulseDot, Enter } from './motion'
 import {
   colors,
   fonts,
@@ -45,7 +41,6 @@ import {
   radius,
   shadows,
   space,
-  TAB_BAR_SPACE,
   toneColors,
   type AuroraName,
   type Tone,
@@ -79,7 +74,9 @@ export function Screen({
   center?: boolean
 }) {
   const insets = useSafeAreaInsets()
-  const bottom = tabbed ? TAB_BAR_SPACE + (footer ? 34 : 12) : (footer ? 52 : 24) + insets.bottom
+  const barTop = useTabBarTop()
+  // Tabbed: clear the floating bar, plus the attribution pill that sits just above it.
+  const bottom = tabbed ? barTop + (footer ? 52 : 20) : (footer ? 52 : 24) + insets.bottom
   const body = (
     <View
       style={[
@@ -106,7 +103,7 @@ export function Screen({
             {body}
           </ScrollView>
         ) : (
-          <View style={{ flex: 1, paddingBottom: tabbed ? TAB_BAR_SPACE : insets.bottom + space.lg }}>{body}</View>
+          <View style={{ flex: 1, paddingBottom: tabbed ? barTop + 16 : insets.bottom + space.lg }}>{body}</View>
         )}
         {footer ? (
           <View
@@ -115,7 +112,7 @@ export function Screen({
               position: 'absolute',
               left: 0,
               right: 0,
-              bottom: tabbed ? TAB_BAR_SPACE - 30 : insets.bottom + 8,
+              bottom: tabbed ? barTop + 8 : insets.bottom + 8,
               alignItems: 'center',
             }}
           >
@@ -905,26 +902,21 @@ export function AnimatedAmount({
   const len = value.length
   const fontSize = len <= 7 ? max : len <= 9 ? max * 0.84 : len <= 11 ? max * 0.7 : max * 0.58
   return (
-    <Animated.View
-      layout={LinearTransition.springify().damping(18)}
-      style={{ flexDirection: 'row', justifyContent: 'center' }}
-    >
+    <Animated.View style={{ flexDirection: 'row', justifyContent: 'center' }}>
       {value.split('').map((ch, i) => (
-        <Animated.Text
-          key={`${i}-${ch}`}
-          entering={FadeInDown.springify().damping(14).stiffness(260)}
-          exiting={FadeOutUp.duration(120)}
-          layout={LinearTransition.springify().damping(18)}
-          style={{
-            fontFamily: fonts.display,
-            fontSize,
-            lineHeight: fontSize * 1.12,
-            letterSpacing: -fontSize * 0.03,
-            color,
-          }}
-        >
-          {ch}
-        </Animated.Text>
+        <Enter key={`${i}-${ch}`} variant="up">
+          <Text
+            style={{
+              fontFamily: fonts.display,
+              fontSize,
+              lineHeight: fontSize * 1.12,
+              letterSpacing: -fontSize * 0.03,
+              color,
+            }}
+          >
+            {ch}
+          </Text>
+        </Enter>
       ))}
     </Animated.View>
   )
@@ -952,7 +944,7 @@ export function Banner({ tone, title, body, icon }: { tone: Tone; title: string;
     if (tone === 'red') feel.error()
   }, [tone, title])
   return (
-    <Animated.View entering={FadeInDown.springify().damping(16)} layout={LinearTransition}>
+    <Enter variant="up">
       <Glass tint={c.bg} padding={space.md + 2}>
         <Row style={{ alignItems: 'flex-start' }}>
           <IconBubble icon={icon} tone={tone} size={34} />
@@ -968,7 +960,7 @@ export function Banner({ tone, title, body, icon }: { tone: Tone; title: string;
           </View>
         </Row>
       </Glass>
-    </Animated.View>
+    </Enter>
   )
 }
 
@@ -987,7 +979,7 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
                 ? colors.brand
                 : 'rgba(15,23,42,0.18)'
         return (
-          <Animated.View key={st.label} entering={FadeIn.delay(i * 80)} style={{ flexDirection: 'row', gap: space.md }}>
+          <Enter key={st.label} variant="fade" delay={i * 80} style={{ flexDirection: 'row', gap: space.md }}>
             <View style={{ alignItems: 'center', width: 26 }}>
               <View
                 style={{
@@ -1004,9 +996,9 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
                 {st.state === 'doing' ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : st.state === 'done' ? (
-                  <Animated.View entering={ZoomIn.springify().damping(10)}>
+                  <Enter variant="zoom">
                     <Ionicons name="checkmark" size={16} color="#fff" />
-                  </Animated.View>
+                  </Enter>
                 ) : st.state === 'error' ? (
                   <Ionicons name="close" size={16} color="#fff" />
                 ) : null}
@@ -1036,7 +1028,7 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
             >
               {st.label}
             </T>
-          </Animated.View>
+          </Enter>
         )
       })}
     </View>

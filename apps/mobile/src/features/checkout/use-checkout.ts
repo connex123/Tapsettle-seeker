@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { useFx, useSolBalance } from '@/data/hooks'
 import { DEMO_PAYER, demoPayableTokens } from '@/demo/fixtures'
 import { payDirect, paySwap } from '@/features/pay/flow'
-import { checkAgainstIntent, type GuardResult } from '@/features/pay/guard'
+import { checkAgainstIntent, paymentMode, withModeIssue, type GuardResult } from '@/features/pay/guard'
 import { parsePaymentUri, UriError, type PaymentRequest } from '@/features/pay/uri'
 import type { ReclaimPlan } from '@/features/shortfall/types'
 import { api, ApiError, type IntentView, type PayableToken, type QuoteLock } from '@/lib/api'
@@ -62,7 +62,6 @@ export function friendlyError(e: unknown): string | null {
 export function useCheckout(uri: string) {
   const settings = useSettings()
   const wallet = useWallet()
-  const demo = settings.demo
 
   const parsed = useMemo((): { req: PaymentRequest | null; error: string | null } => {
     try {
@@ -89,8 +88,11 @@ export function useCheckout(uri: string) {
   })
 
   const intent: IntentView | null = intentQ.data ?? null
+  // The request decides demo vs real (see paymentMode); a mismatch with this phone blocks payment.
+  const mode = paymentMode(settings.demo, intent, !!req && !req.tapsettle)
+  const demo = mode.demo
   const guard: GuardResult | null =
-    req && (!req.tapsettle || intentQ.isFetched) ? checkAgainstIntent(req, intent) : null
+    req && (!req.tapsettle || intentQ.isFetched) ? withModeIssue(checkAgainstIntent(req, intent), mode.issue) : null
 
   const target: PaymentTarget | null = intent
     ? targetFromIntent(intent)
@@ -264,7 +266,9 @@ export function useCheckout(uri: string) {
           await signTransactions([await demoSignatureWire(payer, lifetime, `TapSettle demo ${fiatDisplay}`)])
         for (let i = 0; i < st.length - 1; i++) set(i, 'done')
         set(st.length - 1, 'doing')
-        if (intent?.demo) await api.demoSettle(intent.intentId)
+        // Never show a demo success for anything but a TapSettle demo request.
+        if (!intent?.demo) throw new ApiError(400, 'not_demo', 'Demo mode can only pay TapSettle demo requests.')
+        await api.demoSettle(intent.intentId)
         set(st.length - 1, 'done')
       } else if (isDirect) {
         const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime) : []

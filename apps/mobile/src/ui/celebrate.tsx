@@ -4,7 +4,6 @@ import { useEffect, useMemo, type ComponentProps, type ReactNode } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Animated, {
   Easing,
-  FadeInDown,
   interpolate,
   useAnimatedProps,
   useAnimatedStyle,
@@ -19,8 +18,9 @@ import Svg, { Path } from 'react-native-svg'
 
 import { Aurora } from './aurora'
 import { feel, haptic } from './feedback'
-import { useCountUp } from './motion'
-import { colors, fonts, space, TAB_BAR_SPACE, type AuroraName } from './theme'
+import { useCountUp, Enter } from './motion'
+import { useTabBarTop } from './layout'
+import { colors, fonts, space, type AuroraName } from './theme'
 
 const APath = Animated.createAnimatedComponent(Path)
 const CONFETTI = ['#5B4DFF', '#8B5CF6', '#C26BFF', '#22C3EE', '#10B981', '#F59E0B', '#F472B6']
@@ -224,6 +224,7 @@ export function Celebration({
   tabbed?: boolean
 }) {
   const insets = useSafeAreaInsets()
+  const barTop = useTabBarTop()
   const { width } = useWindowDimensions()
   const counted = useCountUp(amountValue ?? 0, 900)
   useEffect(() => {
@@ -242,7 +243,7 @@ export function Celebration({
           flex: 1,
           paddingTop: insets.top + space.lg,
           paddingHorizontal: 24,
-          paddingBottom: tabbed ? TAB_BAR_SPACE : insets.bottom + space.lg,
+          paddingBottom: tabbed ? barTop + 16 : insets.bottom + space.lg,
         }}
       >
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg }}>
@@ -250,10 +251,7 @@ export function Celebration({
             <Confetti seed={Math.round(width)} />
             <SuccessBadge tone={tone} icon={icon} />
           </View>
-          <Animated.View
-            entering={FadeInDown.delay(240).springify().damping(16)}
-            style={{ alignItems: 'center', gap: 6 }}
-          >
+          <Enter variant="up" delay={240} style={{ alignItems: 'center', gap: 6 }}>
             <Text style={st.title}>{title}</Text>
             {shown ? (
               <Text style={st.amount} numberOfLines={1} adjustsFontSizeToFit>
@@ -261,20 +259,17 @@ export function Celebration({
               </Text>
             ) : null}
             {subtitle ? <Text style={st.subtitle}>{subtitle}</Text> : null}
-          </Animated.View>
+          </Enter>
           {children ? (
-            <Animated.View
-              entering={FadeInDown.delay(420).springify().damping(16)}
-              style={{ alignItems: 'center', gap: space.sm, alignSelf: 'stretch' }}
-            >
+            <Enter variant="up" delay={420} style={{ alignItems: 'center', gap: space.sm, alignSelf: 'stretch' }}>
               {children}
-            </Animated.View>
+            </Enter>
           ) : null}
         </View>
         {actions ? (
-          <Animated.View entering={FadeInDown.delay(560).springify().damping(18)} style={{ gap: space.sm }}>
+          <Enter variant="up" delay={560} style={{ gap: space.sm }}>
             {actions}
-          </Animated.View>
+          </Enter>
         ) : null}
       </View>
     </View>

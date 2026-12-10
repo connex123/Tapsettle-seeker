@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 
 import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { useFx } from '@/data/hooks'
@@ -137,14 +137,9 @@ export default function Receive() {
           </Animated.View>
           <View style={{ minHeight: 20, alignItems: 'center' }}>
             {tokenPreview !== null ? (
-              <Animated.Text
-                key={asset}
-                entering={FadeIn}
-                exiting={FadeOut}
-                style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkMuted }}
-              >
+              <Text key={asset} style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkMuted }}>
                 {`They pay with any token · you get ${formatToken(tokenPreview, asset)}`}
-              </Animated.Text>
+              </Text>
             ) : (
               <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkFaint }}>
                 Type an amount below

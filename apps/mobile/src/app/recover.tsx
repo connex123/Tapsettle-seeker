@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg'
 
 import { useFx } from '@/data/hooks'
@@ -29,7 +28,7 @@ import {
   Steps,
   T,
 } from '@/ui/kit'
-import { Float, Reveal, Skeleton, useCountUp } from '@/ui/motion'
+import { Float, Reveal, Skeleton, useCountUp, Enter } from '@/ui/motion'
 import { SlideToConfirm } from '@/ui/slide-to-confirm'
 import { colors, fonts, space } from '@/ui/theme'
 import { getBase58Decoder } from '@solana/kit'
@@ -221,12 +220,7 @@ export default function Recover() {
                   </Row>
                 ) : null}
                 {plan.selected.map((o, i) => (
-                  <Animated.View
-                    key={o.id}
-                    entering={FadeInDown.delay(260 + 50 * i)
-                      .springify()
-                      .damping(17)}
-                  >
+                  <Enter key={o.id} variant="up" delay={260 + 50 * i}>
                     {i > 0 ? <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 48 }} /> : null}
                     <Row style={{ paddingVertical: space.md }}>
                       <IconBubble
@@ -243,7 +237,7 @@ export default function Recover() {
                         style={{ fontFamily: fonts.displaySemi, fontSize: 15, color: colors.tealText }}
                       >{`+${formatSol(o.gainLamports)}`}</Text>
                     </Row>
-                  </Animated.View>
+                  </Enter>
                 ))}
               </Glass>
             </Reveal>

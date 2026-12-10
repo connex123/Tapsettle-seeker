@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { router, useIsFocused } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native'
-import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 
 import { useLivePrices, useMarkets, usePortfolio } from '@/data/market'
 import { ChangeChip, LivePrice, MarketCard, MarketCardSkeleton } from '@/features/wallet/market-card'
@@ -12,7 +12,7 @@ import type { MarketAsset, PayableToken } from '@/lib/api'
 import { WSOL_MINT } from '@/lib/constants'
 import { formatCompactUsd, formatPct, formatPrice, formatToken, formatUsd } from '@/lib/format'
 import { setDemo } from '@/state/settings'
-import { onClusterChanged } from '@/state/wallet'
+import { onClusterChanged, useWallet } from '@/state/wallet'
 import { Sparkline } from '@/ui/illustrations'
 import {
   Attribution,
@@ -28,7 +28,7 @@ import {
   Title,
   TokenAvatar,
 } from '@/ui/kit'
-import { PressableScale, Reveal, Skeleton, useCountUp } from '@/ui/motion'
+import { PressableScale, Reveal, Skeleton, useCountUp, Enter } from '@/ui/motion'
 import { colors, fonts, space } from '@/ui/theme'
 
 const NATIVE_SOL_ID = '11111111111111111111111111111111'
@@ -61,7 +61,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
       ) : (
         <Skeleton height={40} width={160} />
       )}
-      <Animated.View key={asset.key} entering={FadeIn.duration(250)} style={{ height: 92 }}>
+      <Enter key={asset.key} variant="fade" style={{ height: 92 }}>
         {s.length > 1 ? (
           <Sparkline
             values={s}
@@ -78,7 +78,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
             </Text>
           </View>
         )}
-      </Animated.View>
+      </Enter>
       <Row style={{ justifyContent: 'space-between' }}>
         {[
           ['Market cap', asset.marketCapUsd !== null ? formatCompactUsd(asset.marketCapUsd) : '—'],
@@ -146,6 +146,7 @@ export default function Wallet() {
   const { width } = useWindowDimensions()
   const markets = useMarkets()
   const portfolio = usePortfolio()
+  const wallet = useWallet()
   const [selected, setSelected] = useState<MarketAsset['key']>('SOL')
   const [sheet, setSheet] = useState<PayableToken | null>(null)
   const [showShielded, setShowShielded] = useState(false)
@@ -238,6 +239,20 @@ export default function Wallet() {
         <SectionLabel right={portfolio.demo ? <Pill tone="amber">Demo wallet</Pill> : undefined}>
           Your wallet
         </SectionLabel>
+        {portfolio.demo && !wallet.address ? (
+          <PressableScale onPress={() => router.navigate('/profile')} scaleTo={0.98} accessibilityRole="button">
+            <Glass padding={space.md} tint="rgba(245,158,11,0.06)">
+              <Row>
+                <IconBubble icon="flask" tone="amber" size={34} />
+                <View style={{ flex: 1 }}>
+                  <T variant="label">You’re viewing the demo wallet</T>
+                  <T variant="small">Connect your own wallet in Profile, or switch Demo mode off.</T>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </Row>
+            </Glass>
+          </PressableScale>
+        ) : null}
         {!portfolio.owner ? (
           <Glass strong>
             <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -305,7 +320,7 @@ export default function Wallet() {
                 ) : null}
               </View>
               {summary.spendableProfitUsd > 0 ? (
-                <Animated.View entering={FadeInDown.delay(300).springify()}>
+                <Enter variant="up" delay={300}>
                   <Row
                     style={{
                       padding: space.md,
@@ -321,7 +336,7 @@ export default function Wallet() {
                       <T variant="small">TapSettle pays from your gains first.</T>
                     </View>
                   </Row>
-                </Animated.View>
+                </Enter>
               ) : null}
             </Glass>
 
@@ -334,24 +349,19 @@ export default function Wallet() {
                 </View>
               ) : null}
               {summary.tokens.map((t, i) => (
-                <Animated.View
-                  key={t.mint}
-                  entering={FadeInDown.delay(40 * i)
-                    .springify()
-                    .damping(17)}
-                >
+                <Enter key={t.mint} variant="up" delay={40 * i}>
                   {i > 0 ? <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 52 }} /> : null}
                   <TokenRow
                     t={t}
                     live={portfolio.demo ? undefined : ticks[tickMint(t.mint)]?.usd}
                     onPress={() => setSheet(t)}
                   />
-                </Animated.View>
+                </Enter>
               ))}
             </Glass>
 
             {summary.shielded.length ? (
-              <Animated.View layout={LinearTransition.springify()}>
+              <Animated.View>
                 <Glass padding={space.md} style={{ paddingVertical: space.xs }} tint="rgba(59,130,246,0.05)">
                   <PressableScale onPress={() => setShowShielded((v) => !v)} scaleTo={0.99} accessibilityRole="button">
                     <Row style={{ paddingVertical: space.md }}>
@@ -369,7 +379,7 @@ export default function Wallet() {
                   </PressableScale>
                   {showShielded
                     ? summary.shielded.map((t) => (
-                        <Animated.View key={t.mint} entering={FadeIn}>
+                        <Enter key={t.mint} variant="fade">
                           <PressableScale onPress={() => setSheet(t)} scaleTo={0.98}>
                             <Row style={{ paddingVertical: 10 }}>
                               <TokenAvatar symbol={t.symbol} imageUrl={t.imageUrl} size={32} />
@@ -380,7 +390,7 @@ export default function Wallet() {
                               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                             </Row>
                           </PressableScale>
-                        </Animated.View>
+                        </Enter>
                       ))
                     : null}
                 </Glass>

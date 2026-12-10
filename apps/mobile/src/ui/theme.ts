@@ -123,4 +123,3 @@ export const toneColors: Record<Tone, { bg: string; fg: string; solid: string; g
 }
 
 /** Space the floating tab bar takes at the bottom of tab screens. */
-export const TAB_BAR_SPACE = 112

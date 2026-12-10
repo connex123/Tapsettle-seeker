@@ -1,7 +1,6 @@
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState } from 'react'
 import { Linking, Share, Text, View } from 'react-native'
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated'
 import QRCode from 'react-native-qrcode-svg'
 
 import { useCountdown, useIntentStream } from '@/data/hooks'
@@ -25,7 +24,7 @@ import {
   SgtBadge,
   T,
 } from '@/ui/kit'
-import { PulseDot, Reveal } from '@/ui/motion'
+import { PulseDot, Reveal, Enter } from '@/ui/motion'
 import { QrFrame } from '@/ui/qr-frame'
 import { Ring } from '@/ui/ring'
 import { colors, fonts, space } from '@/ui/theme'
@@ -40,7 +39,7 @@ function Status({ status, connected }: { status: IntentView['status']; connected
   }, [])
   const pending = status === 'pending'
   return (
-    <Animated.View key={status} entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>
+    <Enter key={status} variant="fade">
       <Row gap={8} style={{ justifyContent: 'center' }}>
         <PulseDot color={pending ? colors.amber : connected ? colors.profit : colors.textMuted} />
         <Text
@@ -53,7 +52,7 @@ function Status({ status, connected }: { status: IntentView['status']; connected
               : 'Reconnecting to live status…'}
         </Text>
       </Row>
-    </Animated.View>
+    </Enter>
   )
 }
 
@@ -248,11 +247,11 @@ export function ChargeView({
         </Row>
       </Reveal>
       {intent.demo ? (
-        <Animated.View entering={FadeInDown.delay(400)}>
+        <Enter variant="up" delay={400}>
           <Button tone="teal" icon="phone-portrait-outline" onPress={() => onSimulatePayer(intent.uri)}>
             Simulate payer on this phone
           </Button>
-        </Animated.View>
+        </Enter>
       ) : null}
       <Button variant="ghost" size="md" onPress={onDone}>
         Cancel charge

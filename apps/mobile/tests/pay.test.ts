@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildDirectTransfer } from '../src/features/pay/direct'
 import { payDirect, paySwap, type WalletPort } from '../src/features/pay/flow'
-import { checkAgainstIntent } from '../src/features/pay/guard'
+import { checkAgainstIntent, paymentMode, withModeIssue } from '../src/features/pay/guard'
 import { parsePaymentUri, UriError } from '../src/features/pay/uri'
 import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
 import { createApi, type IntentView } from '../src/lib/api'
@@ -277,5 +277,28 @@ describe('payment flows', () => {
       throw new TypeError('net')
     }) as unknown as typeof fetch)
     await expect(offline.fx('NGN')).rejects.toMatchObject({ code: 'offline' })
+  })
+})
+
+describe('payment mode: the request, not the phone, decides demo vs real', () => {
+  it('pays a demo request as a demo, whatever the paying phone is set to', () => {
+    expect(paymentMode(false, intent({ demo: true }), false)).toEqual({ demo: true, issue: null })
+    expect(paymentMode(true, intent({ demo: true }), false)).toEqual({ demo: true, issue: null })
+  })
+
+  it('never lets a phone in Demo mode "pay" a real request (no fake success)', () => {
+    expect(paymentMode(true, intent({ demo: false }), false)).toEqual({ demo: false, issue: 'real_request_in_demo' })
+    expect(paymentMode(false, intent({ demo: false }), false)).toEqual({ demo: false, issue: null })
+  })
+
+  it('blocks non-TapSettle codes in Demo mode and folds the issue into the guard', () => {
+    const m = paymentMode(true, null, true)
+    expect(m.issue).toBe('external_in_demo')
+    expect(withModeIssue({ blocked: false, issues: [], external: true }, m.issue)).toEqual({
+      blocked: true,
+      issues: ['external_in_demo'],
+      external: true,
+    })
+    expect(paymentMode(false, null, true)).toEqual({ demo: false, issue: null })
   })
 })
