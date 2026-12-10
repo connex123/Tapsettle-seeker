@@ -119,14 +119,14 @@ export function Showcase() {
   const [busy, setBusy] = useState<'sample' | 'fake' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const owner = wallet.address ?? (settings.demo ? DEMO_PAYER : null)
+  const sample = settings.demo && !wallet.address
+  const owner = wallet.address ?? (sample ? DEMO_PAYER : null)
   const solUsd = fx.data?.pricesUsd.SOL
   // Same key as the Recover screen, so the number matches and loads once.
   const reclaim = useQuery({
-    queryKey: ['reclaim', owner, settings.cluster, settings.demo],
+    queryKey: ['reclaim', owner, settings.cluster, sample],
     enabled: !!owner && !!solUsd,
-    queryFn: () =>
-      loadReclaimOptions({ owner: owner!, cluster: settings.cluster, demo: settings.demo, solUsd: solUsd! }),
+    queryFn: () => loadReclaimOptions({ owner: owner!, cluster: settings.cluster, demo: sample, solUsd: solUsd! }),
     staleTime: 60_000,
   })
   const trappedUsd = useMemo(() => {

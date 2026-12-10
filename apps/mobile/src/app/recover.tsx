@@ -67,7 +67,9 @@ function Orb() {
 export default function Recover() {
   const settings = useSettings()
   const wallet = useWallet()
-  const owner = wallet.address ?? (settings.demo ? DEMO_PAYER : null)
+  // A connected wallet is always scanned for real; the sample wallet is only for no wallet.
+  const sample = settings.demo && !wallet.address
+  const owner = wallet.address ?? (sample ? DEMO_PAYER : null)
   const fx = useFx(settings.fiat)
   const [state, setState] = useState<'idle' | 'signing' | 'done' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -75,13 +77,13 @@ export default function Recover() {
   const queryClient = useQueryClient()
 
   const scan = useQuery({
-    queryKey: ['reclaim', owner, settings.cluster, settings.demo],
+    queryKey: ['reclaim', owner, settings.cluster, sample],
     enabled: !!owner && !!fx.data,
     queryFn: () =>
       loadReclaimOptions({
         owner: owner!,
         cluster: settings.cluster,
-        demo: settings.demo,
+        demo: sample,
         solUsd: fx.data!.pricesUsd.SOL,
       }),
   })
@@ -99,7 +101,7 @@ export default function Recover() {
     setState('signing')
     try {
       let sig: string | null = null
-      if (!settings.demo) {
+      if (!sample) {
         const wires = reclaimWires(plan.selected, owner, await latestLifetime(settings.cluster))
         const [sigs = []] = await walletPort.transact([
           {
@@ -114,7 +116,7 @@ export default function Recover() {
         kind: 'recovered',
         at: Date.now(),
         cluster: settings.cluster,
-        demo: settings.demo,
+        demo: sample,
         fiat: null,
         fiatAmount: null,
         counterparty: null,
@@ -126,8 +128,8 @@ export default function Recover() {
       })
       // Never offer the same accounts twice. Demo: the sample wallet is now clean.
       // Real: re-scan from chain, and refresh balances that changed.
-      const key = ['reclaim', owner, settings.cluster, settings.demo]
-      if (settings.demo) {
+      const key = ['reclaim', owner, settings.cluster, sample]
+      if (sample) {
         queryClient.setQueryData(key, (d: typeof scan.data) => (d ? { ...d, options: [] } : d))
       } else {
         void queryClient.invalidateQueries({ queryKey: ['reclaim'] })
@@ -151,7 +153,7 @@ export default function Recover() {
         sound="received"
         title="Recovered"
         amount={`+${formatSol(net)}`}
-        subtitle={settings.demo ? 'Demo — no real transaction was sent.' : 'Back in your wallet as spendable SOL.'}
+        subtitle={sample ? 'Demo — no real transaction was sent.' : 'Back in your wallet as spendable SOL.'}
         actions={
           <>
             {signature ? (
@@ -180,7 +182,7 @@ export default function Recover() {
   return (
     <Screen
       aurora="recover"
-      header={<SheetHeader onClose={close} right={<NetworkPill demo={settings.demo} cluster={settings.cluster} />} />}
+      header={<SheetHeader onClose={close} right={<NetworkPill demo={sample} cluster={settings.cluster} />} />}
       footer={<Attribution />}
     >
       {!owner ? (

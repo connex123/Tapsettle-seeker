@@ -50,19 +50,22 @@ export function usePortfolio() {
   const settings = useSettings()
   const wallet = useWallet()
   const fx = useFx(settings.fiat)
-  const owner = wallet.address ?? (settings.demo ? DEMO_PAYER : null)
+  // Sample holdings only fill in when no wallet is connected. A connected wallet always shows
+  // its real holdings, even with Demo mode on.
+  const sample = settings.demo && !wallet.address
+  const owner = wallet.address ?? (sample ? DEMO_PAYER : null)
   const settlementMint = SETTLEMENT_MINTS[settings.settlementAsset]
   const q = useQuery({
-    queryKey: ['portfolio', owner, settings.demo, settlementMint],
-    enabled: !!owner && (!settings.demo || !!fx.data),
+    queryKey: ['portfolio', owner, sample, settlementMint],
+    enabled: !!owner && (!sample || !!fx.data),
     queryFn: () =>
-      settings.demo
+      sample
         ? Promise.resolve(demoPayableTokens(25, fx.data!.pricesUsd.SOL, fx.data!.pricesUsd.SKR))
         : api.portfolio(owner!, settlementMint),
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
-  return { ...q, owner, demo: settings.demo }
+  return { ...q, owner, demo: sample }
 }
 
 export function useTokenSafety(mint: string | null) {
