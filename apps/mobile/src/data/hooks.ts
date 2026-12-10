@@ -7,6 +7,8 @@ import type { FiatCode } from '@/lib/constants'
 import { rpcFor } from '@/lib/rpc'
 import { DEMO_PAYER, DEMO_SOL_LAMPORTS } from '@/demo/fixtures'
 import { address } from '@solana/kit'
+import { formatFiat, formatUsd } from '@/lib/format'
+import { useSettings } from '@/state/settings'
 
 /** Settlement prices in the chosen fiat (CoinGecko via the backend), refreshed every 15 s. */
 export function useFx(fiat: FiatCode) {
@@ -33,18 +35,27 @@ export function useSolBalance(owner: string | null, cluster: 'mainnet' | 'devnet
 export function useIntentStream(initial: IntentView | null) {
   const [intent, setIntent] = useState<IntentView | null>(initial)
   const [connected, setConnected] = useState(false)
+  // Many failed reconnects in a row (e.g. the server no longer knows this request): stop pretending.
+  const [failures, setFailures] = useState(0)
   const id = initial?.intentId
   // Reset to the new request during render when the id changes (React's recommended pattern).
   const [trackedId, setTrackedId] = useState(id)
   if (trackedId !== id) {
     setTrackedId(id)
     setIntent(initial)
+    setFailures(0)
   }
   useEffect(() => {
     if (!id) return
     const es = new EventSource<'status'>(api.intentStreamUrl(id), { pollingInterval: 3_000 })
-    es.addEventListener('open', () => setConnected(true))
-    es.addEventListener('error', () => setConnected(false))
+    es.addEventListener('open', () => {
+      setConnected(true)
+      setFailures(0)
+    })
+    es.addEventListener('error', () => {
+      setConnected(false)
+      setFailures((n) => n + 1)
+    })
     es.addEventListener('status', (e) => {
       if (!e.data) return
       try {
@@ -60,7 +71,7 @@ export function useIntentStream(initial: IntentView | null) {
       es.close()
     }
   }, [id])
-  return { intent, setIntent, connected }
+  return { intent, setIntent, connected, lost: !connected && failures >= 5 }
 }
 
 /** Seconds until `deadline` (ms), ticking every second. */
@@ -72,4 +83,15 @@ export function useCountdown(deadline: number | null | undefined) {
     return () => clearInterval(t)
   }, [deadline])
   return deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
+}
+
+/**
+ * Formats a USD amount in the user's chosen currency, using the live CoinGecko rate from
+ * the backend. Falls back to USD until the rate loads. Market prices stay in USD.
+ */
+export function useMoney() {
+  const { fiat } = useSettings()
+  const fx = useFx(fiat)
+  const rate = fx.data?.fiatPerUsd
+  return (usd: number) => (fiat === 'USD' || !rate ? formatUsd(usd) : formatFiat(usd * rate, fiat))
 }

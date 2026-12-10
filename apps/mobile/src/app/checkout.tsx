@@ -42,7 +42,9 @@ function QuoteRow({ label, value, strong }: { label: string; value: string; stro
 }
 
 export default function CheckoutScreen() {
-  const { uri } = useLocalSearchParams<{ uri: string }>()
+  // from: 'charge' = the merchant's own phone simulated a payer, so Done returns to the live charge;
+  // 'fake' = the Pay showcase's swapped-sticker demo.
+  const { uri, from } = useLocalSearchParams<{ uri: string; from?: 'charge' | 'fake' }>()
   const c = useCheckout(String(uri ?? ''))
   const [connectError, setConnectError] = useState<string | null>(null)
   const { style: shakeStyle, shake } = useShake()
@@ -62,7 +64,9 @@ export default function CheckoutScreen() {
       <Celebration
         title={r.confirming ? 'Payment sent' : 'Paid'}
         amount={c.fiatDisplay}
-        subtitle={`to ${merchantName}${r.confirming ? ' · confirming on-chain' : ' · settled on Solana'}`}
+        subtitle={`to ${merchantName}${
+          c.demo ? ' · demo, nothing moved on-chain' : r.confirming ? ' · confirming on-chain' : ' · settled on Solana'
+        }`}
         sound="paid"
         actions={
           <>
@@ -75,8 +79,11 @@ export default function CheckoutScreen() {
                 View on Solscan
               </Button>
             ) : null}
-            <Button icon="checkmark" onPress={() => router.replace('/receipts')}>
-              Done
+            <Button
+              icon="checkmark"
+              onPress={() => (from === 'charge' && router.canGoBack() ? router.back() : router.replace('/receipts'))}
+            >
+              {from === 'charge' ? 'Back to the charge' : 'Done'}
             </Button>
             {r.profitUsedUsd ? <Attribution /> : null}
           </>
@@ -110,6 +117,24 @@ export default function CheckoutScreen() {
       <Screen aurora="pay">
         {header}
         <Banner tone="red" icon="close-circle" title="Can’t pay this code" body={c.parseError} />
+      </Screen>
+    )
+  }
+
+  if (c.loadError) {
+    return (
+      <Screen aurora="pay">
+        {header}
+        <Glass>
+          <T variant="h3">Can’t load this payment</T>
+          <T variant="small">
+            TapSettle couldn’t reach the network to check this code. Nothing has been paid. Check your connection and
+            try again.
+          </T>
+          <Button variant="secondary" icon="refresh" onPress={c.retryLoad}>
+            Try again
+          </Button>
+        </Glass>
       </Screen>
     )
   }
@@ -160,7 +185,7 @@ export default function CheckoutScreen() {
       <Reveal i={1}>
         <Animated.View style={shakeStyle}>
           {c.guard.blocked && c.guard.issues.every((i) => MODE_ISSUES.includes(i)) ? (
-            <Glass tint="rgba(245,158,11,0.08)">
+            <Glass tint={colors.amberSoft}>
               <Row style={{ alignItems: 'flex-start' }}>
                 <IconBubble icon="flask" tone="amber" size={36} />
                 <View style={{ flex: 1, gap: 2 }}>
@@ -182,7 +207,20 @@ export default function CheckoutScreen() {
                 .map((i) => GUARD_MESSAGES[i])
                 .join(' ')}
             />
-          ) : c.guard.external ? (
+          ) : null}
+          {c.guard.blocked && from === 'fake' ? (
+            <Glass style={{ marginTop: space.md }}>
+              <T variant="label">That was the fake-QR demo</T>
+              <T variant="small">
+                The code looked like Ada’s Kitchen, but its wallet address had been swapped. TapSettle checked it
+                against the merchant’s signed request and stopped the payment before anything was sent.
+              </T>
+              <Button size="md" variant="secondary" icon="arrow-back" onPress={close}>
+                Back to Pay
+              </Button>
+            </Glass>
+          ) : null}
+          {c.guard.blocked ? null : c.guard.external ? (
             <Banner
               tone="amber"
               icon="alert-circle"
@@ -190,7 +228,7 @@ export default function CheckoutScreen() {
               body="This code wasn’t made by TapSettle, so we can’t confirm the merchant. Check the name above before paying."
             />
           ) : (
-            <Glass tint="rgba(16,185,129,0.08)" padding={space.md}>
+            <Glass tint={colors.profitSoft} padding={space.md}>
               <Row>
                 <IconBubble icon="shield-checkmark" tone="profit" size={34} />
                 <View style={{ flex: 1 }}>

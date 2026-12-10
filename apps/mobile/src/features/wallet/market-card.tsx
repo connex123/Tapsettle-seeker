@@ -16,8 +16,8 @@ import { TokenAvatar } from '@/ui/kit'
 import { PressableScale, Skeleton } from '@/ui/motion'
 import { colors, fonts, radius, shadows, space } from '@/ui/theme'
 
-const UP = '#10B981'
-const DOWN = '#EF4444'
+const UP = colors.profit
+const DOWN = colors.red
 
 /** A price that flashes green/red and nudges when a live tick moves it. */
 export function LivePrice({ usd, style, dark }: { usd: number; style?: TextStyle; dark?: boolean }) {
@@ -108,9 +108,9 @@ const st = StyleSheet.create({
     padding: space.md,
     gap: 6,
     borderRadius: radius.tile,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
+    borderColor: colors.hairline,
     boxShadow: shadows.card,
     overflow: 'hidden',
   },

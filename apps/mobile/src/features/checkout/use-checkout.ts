@@ -1,5 +1,5 @@
 import { getBase58Decoder } from '@solana/kit'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { useFx, useSolBalance } from '@/data/hooks'
@@ -62,6 +62,7 @@ export function friendlyError(e: unknown): string | null {
 export function useCheckout(uri: string) {
   const settings = useSettings()
   const wallet = useWallet()
+  const queryClient = useQueryClient()
 
   const parsed = useMemo((): { req: PaymentRequest | null; error: string | null } => {
     try {
@@ -92,7 +93,10 @@ export function useCheckout(uri: string) {
   const mode = paymentMode(settings.demo, intent, !!req && !req.tapsettle)
   const demo = mode.demo
   const guard: GuardResult | null =
-    req && (!req.tapsettle || intentQ.isFetched) ? withModeIssue(checkAgainstIntent(req, intent), mode.issue) : null
+    // A failed lookup is a connection problem, not a fake code: no verdict until it loads.
+    req && (!req.tapsettle || (intentQ.isFetched && !intentQ.isError))
+      ? withModeIssue(checkAgainstIntent(req, intent), mode.issue)
+      : null
 
   const target: PaymentTarget | null = intent
     ? targetFromIntent(intent)
@@ -256,14 +260,15 @@ export function useCheckout(uri: string) {
     try {
       let signature: string | null = null
       let confirming = false
-      const lifetime = await latestLifetime(cluster)
+      // The sample wallet signs nothing, so a demo with it never needs the network's blockhash.
+      const lifetime = demo && isDemoPayer ? null : await latestLifetime(cluster)
       const recovered = plan?.netLamports && reclaim.length ? plan.netLamports : 0n
 
       if (demo) {
         // Real signature from a connected wallet (devnet memo, signed only), then the demo settles.
         set(0, 'doing')
         if (!isDemoPayer)
-          await signTransactions([await demoSignatureWire(payer, lifetime, `TapSettle demo ${fiatDisplay}`)])
+          await signTransactions([await demoSignatureWire(payer, lifetime!, `TapSettle demo ${fiatDisplay}`)])
         for (let i = 0; i < st.length - 1; i++) set(i, 'done')
         set(st.length - 1, 'doing')
         // Never show a demo success for anything but a TapSettle demo request.
@@ -271,8 +276,8 @@ export function useCheckout(uri: string) {
         await api.demoSettle(intent.intentId)
         set(st.length - 1, 'done')
       } else if (isDirect) {
-        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime) : []
-        const paymentTx = await directTransferWire({ payer, target, lifetime })
+        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime!) : []
+        const paymentTx = await directTransferWire({ payer, target, lifetime: lifetime! })
         set(0, 'doing')
         if (!target.intentId) {
           // Third-party Solana Pay code: no TapSettle request to verify against.
@@ -302,7 +307,7 @@ export function useCheckout(uri: string) {
         let q = quote!
         if (q.lockExpiresAt < Date.now() + 3_000)
           q = await api.lockQuote({ intentId: intent!.intentId, inputMint: token.mint, taker: payer })
-        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime) : []
+        const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime!) : []
         set(0, 'doing')
         const out = await paySwap({
           api,
@@ -337,6 +342,15 @@ export function useCheckout(uri: string) {
         profitUsedUsd,
         profitToken: profitUsedUsd ? token.symbol : null,
       })
+      // Balances, holdings and trapped SOL all changed: refetch them rather than show stale numbers.
+      if (!demo) {
+        for (const key of ['sol', 'portfolio', 'payable', 'reclaim'])
+          void queryClient.invalidateQueries({ queryKey: [key] })
+      } else if (reclaim.length) {
+        queryClient.setQueryData(['reclaim', payer, cluster, demo], (d: typeof reclaimQ.data) =>
+          d ? { ...d, options: d.options.filter((o) => !reclaim.some((r) => r.id === o.id)) } : d,
+        )
+      }
       setResult({ signature, confirming, recoveredLamports: recovered, profitUsedUsd })
     } catch (e) {
       const idx = st.findIndex((x) => x.state === 'doing')
@@ -355,6 +369,12 @@ export function useCheckout(uri: string) {
     req,
     intent,
     intentLoading: intentQ.isLoading,
+    /** The request or the exchange rate couldn't load: offer a retry, never a fake-code verdict. */
+    loadError: (intentQ.isError || (fx.isError && !fx.data)) as boolean,
+    retryLoad: () => {
+      if (intentQ.isError) void intentQ.refetch()
+      if (fx.isError) void fx.refetch()
+    },
     externalIdentity: externalQ.data ?? null,
     guard,
     target,

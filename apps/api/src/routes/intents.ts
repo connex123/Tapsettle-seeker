@@ -24,6 +24,7 @@ const CreateBody = z.object({
 })
 const Signature = z.string().refine((s) => isSignature(s), { message: 'Invalid transaction signature' })
 const ClaimBody = z.object({ signature: Signature })
+const CancelBody = z.object({ cancelToken: z.string().min(1).max(64) })
 const LockBody = z.object({ intentId: z.string().min(1).max(64), inputMint: SolanaAddress, taker: SolanaAddress })
 const ExecuteBody = z.object({
   intentId: z.string().min(1).max(64),
@@ -140,7 +141,8 @@ export function intentRoutes(deps: Deps) {
         label: body.label ?? identity.label,
         demo: body.demo,
       })
-      return c.json(intentView(intent), 201)
+      // The cancel token goes to the creator only, never into the public view or the QR.
+      return c.json({ ...intentView(intent), cancelToken: intent.cancelToken }, 201)
     })
     .get('/api/intents/:id', (c) => c.json(intentView(mustGet(deps, c.req.param('id')))))
     .post('/api/intents/:id/refresh', async (c) => {
@@ -164,6 +166,14 @@ export function intentRoutes(deps: Deps) {
           unsub()
         }
       })
+    })
+    .post('/api/intents/:id/cancel', async (c) => {
+      const i = mustGet(deps, c.req.param('id'))
+      const { cancelToken } = parseOr400(CancelBody, await c.req.json().catch(() => null), 'body')
+      const r = deps.intents.cancel(i, cancelToken)
+      if (r === 'bad_token') throw new HttpError(403, 'bad_token', 'Only the merchant who created this request can cancel it')
+      if (r === 'not_open') throw new HttpError(409, 'not_open', `Payment request is ${i.status}`)
+      return c.json(intentView(i))
     })
     .post('/api/intents/:id/demo-settle', (c) => {
       const i = mustGet(deps, c.req.param('id'))

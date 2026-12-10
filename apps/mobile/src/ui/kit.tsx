@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Image } from 'expo-image'
-import { LinearGradient } from 'expo-linear-gradient'
 import { router } from 'expo-router'
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import {
@@ -15,15 +14,9 @@ import {
   type ViewStyle,
 } from 'react-native'
 import Animated, {
-  cancelAnimation,
-  Easing,
-  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated'
@@ -33,18 +26,7 @@ import { Aurora } from './aurora'
 import { feel } from './feedback'
 import { useTabBarTop } from './layout'
 import { PressableScale, PulseDot, Enter } from './motion'
-import {
-  colors,
-  fonts,
-  gradients,
-  motion,
-  radius,
-  shadows,
-  space,
-  toneColors,
-  type AuroraName,
-  type Tone,
-} from './theme'
+import { colors, fonts, motion, radius, shadows, space, toneColors, type AuroraName, type Tone } from './theme'
 
 export const ATTRIBUTION = 'Market & safety data powered by CoinGecko'
 type IconName = ComponentProps<typeof Ionicons>['name']
@@ -127,24 +109,22 @@ export function Screen({
 // ────────────────────────────────────────────────────────── Type
 
 const type = StyleSheet.create({
-  display: { fontFamily: fonts.display, fontSize: 52, lineHeight: 58, letterSpacing: -1.6, color: colors.text },
-  hero: { fontFamily: fonts.display, fontSize: 44, lineHeight: 50, letterSpacing: -1.3, color: colors.text },
-  title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 38, letterSpacing: -0.9, color: colors.text },
-  h2: { fontFamily: fonts.displaySemi, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: colors.text },
-  h3: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: colors.text },
-  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text },
-  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.text },
+  display: { fontFamily: fonts.display, fontSize: 48, lineHeight: 54, letterSpacing: -1.8, color: colors.text },
+  hero: { fontFamily: fonts.display, fontSize: 40, lineHeight: 46, letterSpacing: -1.4, color: colors.text },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.8, color: colors.text },
+  h2: { fontFamily: fonts.displaySemi, fontSize: 20, lineHeight: 26, letterSpacing: -0.4, color: colors.text },
+  h3: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.2, color: colors.text },
+  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.text },
+  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text },
   muted: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSecondary },
-  small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.textMuted },
+  small: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textMuted },
   overline: {
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.textMuted,
   },
-  number: { fontFamily: fonts.displaySemi, fontSize: 17, lineHeight: 22, color: colors.text },
+  number: { fontFamily: fonts.displaySemi, fontSize: 16, lineHeight: 22, color: colors.text },
 })
 export type TextVariant = keyof typeof type
 
@@ -188,7 +168,7 @@ export function Title({ children, sub, right }: { children: ReactNode; sub?: Rea
 
 // ────────────────────────────────────────────────────────── Surfaces
 
-/** Frosted glass: translucent fill, white sheen, bright top edge, soft tinted shadow. */
+/** Card surface: white, hairline border, no shadow. */
 export function Glass({
   children,
   style,
@@ -205,22 +185,16 @@ export function Glass({
   tint?: string
 }) {
   return (
-    <View style={[{ borderRadius: r, boxShadow: shadows.card }, style]}>
+    <View style={[{ borderRadius: r }, style]}>
       <View
         style={{
           borderRadius: r,
           overflow: 'hidden',
-          borderWidth: 1,
-          borderColor: colors.glassEdge,
-          backgroundColor: strong ? colors.glassStrong : colors.glass,
+          borderWidth: StyleSheet.hairlineWidth * 2,
+          borderColor: colors.hairline,
+          backgroundColor: strong ? colors.surface : colors.glass,
         }}
       >
-        <LinearGradient
-          colors={gradients.glass}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
         {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
         <View style={{ padding, gap: space.md }}>{children}</View>
       </View>
@@ -228,35 +202,21 @@ export function Glass({
   )
 }
 
-/** Deep-ink hero surface with its own aurora glow — the "card in your wallet". */
+/** Solid ink surface for the one hero figure on a screen. */
 export function InkCard({
   children,
   style,
   padding = space.xl,
-  glow = ['#8B5CF6', '#22C3EE'],
 }: {
   children: ReactNode
   style?: StyleProp<ViewStyle>
   padding?: number
+  /** Ignored; kept so older call sites still type-check. */
   glow?: [string, string]
 }) {
   return (
-    <View style={[{ borderRadius: 28, boxShadow: shadows.raised }, style]}>
-      <View style={{ borderRadius: 28, overflow: 'hidden', borderWidth: 1, borderColor: colors.glassInkEdge }}>
-        <LinearGradient
-          colors={gradients.ink}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={[s.inkGlow, { backgroundColor: glow[0], top: -90, right: -60 }]} />
-        <View style={[s.inkGlow, { backgroundColor: glow[1], bottom: -110, left: -70, opacity: 0.35 }]} />
-        <LinearGradient
-          colors={gradients.glassInk}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+    <View style={[{ borderRadius: radius.card }, style]}>
+      <View style={{ borderRadius: radius.card, overflow: 'hidden', backgroundColor: colors.ink }}>
         <View style={{ padding, gap: space.md }}>{children}</View>
       </View>
     </View>
@@ -298,16 +258,16 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
 
 // ────────────────────────────────────────────────────────── Icons & avatars
 
-/** Rounded gradient tile holding an icon. */
+/** Rounded tile holding an icon: quiet fill, icon in the tone's text colour. */
 export function IconBubble({
   icon,
   tone = 'brand',
   size = 44,
-  soft,
 }: {
   icon: IconName
   tone?: Tone
   size?: number
+  /** Ignored: every bubble is soft now. */
   soft?: boolean
 }) {
   const c = toneColors[tone]
@@ -316,35 +276,25 @@ export function IconBubble({
       style={{
         width: size,
         height: size,
-        borderRadius: size * 0.34,
-        overflow: 'hidden',
+        borderRadius: size * 0.3,
         alignItems: 'center',
         justifyContent: 'center',
-        boxShadow: soft ? undefined : `0px 6px 16px ${c.solid}40`,
+        backgroundColor: c.bg,
       }}
     >
-      {soft ? (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />
-      ) : (
-        <LinearGradient
-          colors={c.gradient as [string, string, ...string[]]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      <Ionicons name={icon} size={size * 0.48} color={soft ? c.solid : '#fff'} />
+      <Ionicons name={icon} size={size * 0.46} color={c.fg} />
     </View>
   )
 }
 
-const AVATAR_GRADIENTS: [string, string][] = [
-  ['#5B4DFF', '#C26BFF'],
-  ['#0EA5A4', '#22C3EE'],
-  ['#F97316', '#F43F5E'],
-  ['#10B981', '#84CC16'],
-  ['#3B82F6', '#8B5CF6'],
-  ['#EC4899', '#F59E0B'],
+// Muted, low-chroma fills so letter avatars read as a set rather than confetti.
+const AVATAR_FILLS: [string, string][] = [
+  ['#E8EEF9', '#2F4F86'],
+  ['#EEF3EC', '#3D6143'],
+  ['#F6EEE6', '#7A4F27'],
+  ['#EFEDF6', '#4E4680'],
+  ['#EDEFF1', '#3F4650'],
+  ['#F5ECEE', '#7C3B4A'],
 ]
 function hash(s: string) {
   let h = 0
@@ -353,23 +303,19 @@ function hash(s: string) {
 }
 
 export function Avatar({ name, size = 48, seed }: { name: string; size?: number; seed?: string }) {
-  const g = AVATAR_GRADIENTS[hash(seed ?? name) % AVATAR_GRADIENTS.length]!
+  const [bg, fg] = AVATAR_FILLS[hash(seed ?? name) % AVATAR_FILLS.length]!
   return (
     <View
       style={{
         width: size,
         height: size,
         borderRadius: size / 2,
-        overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 2,
-        borderColor: 'rgba(255,255,255,0.9)',
-        boxShadow: `0px 6px 18px ${g[0]}55`,
+        backgroundColor: bg,
       }}
     >
-      <LinearGradient colors={g} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Text style={{ fontFamily: fonts.display, color: '#fff', fontSize: size * 0.4 }}>
+      <Text style={{ fontFamily: fonts.semibold, color: fg, fontSize: size * 0.4 }}>
         {(name.trim()[0] ?? '?').toUpperCase()}
       </Text>
     </View>
@@ -435,13 +381,12 @@ export function IconButton({
         borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.glassStrong,
-        borderWidth: 1,
-        borderColor: colors.glassEdge,
-        boxShadow: shadows.card,
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth * 2,
+        borderColor: colors.hairline,
       }}
     >
-      <Ionicons name={icon} size={size * 0.5} color={colors.text} />
+      <Ionicons name={icon} size={size * 0.46} color={colors.text} />
     </PressableScale>
   )
 }
@@ -486,21 +431,7 @@ export function Pill({
 }) {
   const c = toneColors[tone]
   return (
-    <View
-      style={[
-        s.pill,
-        { backgroundColor: solid ? undefined : c.bg, overflow: 'hidden' },
-        solid && { boxShadow: `0px 4px 12px ${c.solid}40` },
-      ]}
-    >
-      {solid ? (
-        <LinearGradient
-          colors={c.gradient as [string, string, ...string[]]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+    <View style={[s.pill, { backgroundColor: solid ? c.solid : c.bg }]}>
       {live ? <PulseDot color={solid ? '#fff' : c.solid} size={6} /> : null}
       {icon ? <Ionicons name={icon} size={13} color={solid ? '#fff' : c.fg} /> : null}
       <Text style={[s.pillText, { color: solid ? '#fff' : c.fg }]}>{children}</Text>
@@ -523,7 +454,7 @@ export function NetworkPill({ demo, cluster }: { demo: boolean; cluster: 'mainne
   )
 }
 
-/** Holographic "Verified Seeker" badge: a light sweeps across it every few seconds. */
+/** "Verified Seeker" badge: a quiet ink pill. */
 export function SgtBadge({
   verified,
   memberNumber,
@@ -533,41 +464,9 @@ export function SgtBadge({
   memberNumber: number | null
   devPreview?: boolean
 }) {
-  const t = useSharedValue(0)
-  useEffect(() => {
-    if (!verified) return
-    t.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
-        withDelay(2600, withTiming(0, { duration: 0 })),
-      ),
-      -1,
-      false,
-    )
-    return () => cancelAnimation(t)
-  }, [t, verified])
-  const sweep = useAnimatedStyle(() => ({
-    transform: [{ translateX: interpolate(t.value, [0, 1], [-80, 260]) }, { rotate: '20deg' }],
-  }))
   if (!verified) return null
   return (
-    <View
-      style={[s.pill, { overflow: 'hidden', paddingHorizontal: 12, boxShadow: '0px 4px 14px rgba(91,77,255,0.35)' }]}
-    >
-      <LinearGradient
-        colors={['#5B4DFF', '#22C3EE', '#8B5CF6']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <Animated.View style={[{ position: 'absolute', top: -20, bottom: -20, width: 28 }, sweep]}>
-        <LinearGradient
-          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.65)', 'rgba(255,255,255,0)']}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
+    <View style={[s.pill, { backgroundColor: colors.ink, paddingHorizontal: 11 }]}>
       <Ionicons name="shield-checkmark" size={13} color="#fff" />
       <Text style={[s.pillText, { color: '#fff' }]}>
         {`Verified Seeker${memberNumber ? ` #${memberNumber}` : ''}${devPreview ? ' (dev)' : ''}`}
@@ -578,7 +477,7 @@ export function SgtBadge({
 
 // ────────────────────────────────────────────────────────── Buttons
 
-/** Primary actions: gradient, glow, and a light that sweeps across now and then. */
+/** Buttons: solid fills, no gradients or glow. Primary is ink unless a meaningful tone is given. */
 export function Button({
   children,
   onPress,
@@ -598,29 +497,10 @@ export function Button({
   tone?: Tone
   size?: 'lg' | 'md'
 }) {
-  const sweep = useSharedValue(0)
-  const shimmer = variant === 'primary' && !disabled && !loading
-  useEffect(() => {
-    if (!shimmer) return
-    sweep.value = withRepeat(
-      withSequence(
-        withDelay(2400, withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) })),
-        withTiming(0, { duration: 0 }),
-      ),
-      -1,
-      false,
-    )
-    return () => cancelAnimation(sweep)
-  }, [shimmer, sweep])
-  const sweepStyle = useAnimatedStyle(() => ({
-    opacity: sweep.value > 0 && sweep.value < 1 ? 1 : 0,
-    transform: [{ translateX: interpolate(sweep.value, [0, 1], [-120, 420]) }, { rotate: '18deg' }],
-  }))
-
-  const grad = (tone ? toneColors[tone].gradient : gradients.brand) as [string, string, ...string[]]
-  const glow = tone === 'teal' ? shadows.glowTeal : tone === 'profit' ? shadows.glowSuccess : shadows.glow
-  const fg = variant === 'primary' || variant === 'dark' ? '#fff' : tone ? toneColors[tone].fg : colors.text
-  const h = size === 'lg' ? 58 : 48
+  const solid = variant === 'primary' || variant === 'dark'
+  const bg = variant === 'primary' && tone ? toneColors[tone].solid : colors.ink
+  const fg = solid ? '#fff' : tone ? toneColors[tone].fg : colors.text
+  const h = size === 'lg' ? 54 : 46
 
   return (
     <PressableScale
@@ -628,45 +508,23 @@ export function Button({
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       disabled={disabled || loading}
       onPress={onPress}
+      scaleTo={0.98}
       sound={variant === 'ghost' ? 'tap' : 'select'}
-      style={[
-        { borderRadius: radius.button, opacity: disabled ? 0.45 : 1 },
-        variant === 'primary' && !disabled && { boxShadow: glow },
-        variant === 'secondary' && { boxShadow: shadows.card },
-      ]}
+      style={{ borderRadius: radius.button, opacity: disabled ? 0.4 : 1 }}
     >
       <View
         style={[
           s.button,
           { minHeight: h },
+          solid && { backgroundColor: bg },
           variant === 'secondary' && {
-            backgroundColor: colors.glassStrong,
-            borderWidth: 1,
-            borderColor: colors.glassEdge,
+            backgroundColor: colors.surface,
+            borderWidth: StyleSheet.hairlineWidth * 2,
+            borderColor: colors.border,
           },
-          variant === 'dark' && { backgroundColor: colors.ink },
         ]}
       >
-        {variant === 'primary' ? (
-          <>
-            <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <LinearGradient
-              colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 0.6 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <Animated.View style={[{ position: 'absolute', top: -30, bottom: -30, width: 44 }, sweepStyle]}>
-              <LinearGradient
-                colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
-          </>
-        ) : null}
-        {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={20} color={fg} /> : null}
+        {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
         <Text style={[s.buttonText, { color: fg }, size === 'md' && { fontSize: 15 }]}>{children}</Text>
       </View>
     </PressableScale>
@@ -691,8 +549,8 @@ export function Chip({
     p.value = withTiming(active ? 1 : 0, { duration: 220 })
   }, [active, p])
   const bg = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(255,255,255,0.7)', colors.ink]),
-    borderColor: interpolateColor(p.value, [0, 1], [colors.glassEdge, colors.ink]),
+    backgroundColor: interpolateColor(p.value, [0, 1], [colors.surface, colors.ink]),
+    borderColor: interpolateColor(p.value, [0, 1], [colors.border, colors.ink]),
   }))
   return (
     <PressableScale
@@ -778,25 +636,29 @@ export function Segmented<V extends string>({
   )
 }
 
-/** iOS-grade switch: spring thumb, colour cross-fade, haptic tick. */
+/** Switch: spring thumb, colour cross-fade, haptic tick. */
 export function Switch({
   value,
   onValueChange,
   tone = 'brand',
+  label,
 }: {
   value: boolean
   onValueChange: (v: boolean) => void
   tone?: Tone
+  /** What the switch controls, for screen readers. */
+  label?: string
 }) {
   const p = useSharedValue(value ? 1 : 0)
   useEffect(() => {
     p.value = withSpring(value ? 1 : 0, motion.spring)
   }, [value, p])
   const track = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(15,23,42,0.14)', toneColors[tone].solid]),
+    // Tone is accepted for older call sites, but every switch is ink when on.
+    backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(17,18,20,0.16)', tone ? colors.ink : colors.ink]),
   }))
   const thumb = useAnimatedStyle(() => ({
-    transform: [{ translateX: p.value * 20 }, { scale: 1 + Math.sin(p.value * Math.PI) * 0.08 }],
+    transform: [{ translateX: p.value * 20 }],
   }))
   return (
     <PressableScale
@@ -804,6 +666,7 @@ export function Switch({
       scaleTo={0.92}
       onPress={() => onValueChange(!value)}
       accessibilityRole="switch"
+      accessibilityLabel={label}
       accessibilityState={{ checked: value }}
     >
       <Animated.View style={[{ width: 52, height: 32, borderRadius: 16, padding: 3 }, track]}>
@@ -814,7 +677,7 @@ export function Switch({
               height: 26,
               borderRadius: 13,
               backgroundColor: '#fff',
-              boxShadow: '0px 2px 6px rgba(0,0,0,0.18)',
+              boxShadow: '0px 1px 3px rgba(0,0,0,0.16)',
             },
             thumb,
           ]}
@@ -932,7 +795,7 @@ export function Attribution() {
       accessibilityRole="link"
       sound="none"
     >
-      <Ionicons name="shield-checkmark" size={12} color={colors.profit} />
+      <Ionicons name="shield-checkmark-outline" size={12} color={colors.textMuted} />
       <Text style={s.attributionText}>{ATTRIBUTION}</Text>
     </PressableScale>
   )
@@ -947,7 +810,7 @@ export function Banner({ tone, title, body, icon }: { tone: Tone; title: string;
     <Enter variant="up">
       <Glass tint={c.bg} padding={space.md + 2}>
         <Row style={{ alignItems: 'flex-start' }}>
-          <IconBubble icon={icon} tone={tone} size={34} />
+          <Ionicons name={icon} size={20} color={c.fg} style={{ marginTop: 1 }} />
           <View style={{ flex: 1, gap: 2, paddingTop: 1 }}>
             <T variant="label" style={{ color: c.fg }}>
               {title}
@@ -976,8 +839,8 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
             : st.state === 'error'
               ? colors.red
               : st.state === 'doing'
-                ? colors.brand
-                : 'rgba(15,23,42,0.18)'
+                ? colors.ink
+                : 'rgba(17,18,20,0.18)'
         return (
           <Enter key={st.label} variant="fade" delay={i * 80} style={{ flexDirection: 'row', gap: space.md }}>
             <View style={{ alignItems: 'center', width: 26 }}>
@@ -988,7 +851,7 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
                   borderRadius: 13,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: st.state === 'todo' ? 'rgba(255,255,255,0.8)' : color,
+                  backgroundColor: st.state === 'todo' ? colors.surface : color,
                   borderWidth: st.state === 'todo' ? 1.5 : 0,
                   borderColor: color,
                 }}
@@ -1036,7 +899,6 @@ export function Steps({ steps }: { steps: { label: string; state: 'todo' | 'doin
 }
 
 const s = StyleSheet.create({
-  inkGlow: { position: 'absolute', width: 260, height: 260, borderRadius: 130, opacity: 0.5 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1046,7 +908,7 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radius.pill,
   },
-  pillText: { fontFamily: fonts.semibold, fontSize: 12.5, letterSpacing: 0.1 },
+  pillText: { fontFamily: fonts.medium, fontSize: 12.5 },
   button: {
     borderRadius: radius.button,
     paddingHorizontal: space.xl,
@@ -1056,22 +918,20 @@ const s = StyleSheet.create({
     gap: space.sm,
     overflow: 'hidden',
   },
-  buttonText: { fontFamily: fonts.semibold, fontSize: 17, letterSpacing: -0.1 },
+  buttonText: { fontFamily: fonts.semibold, fontSize: 16, letterSpacing: -0.1 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  chipText: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.text },
+  chipText: { fontFamily: fonts.medium, fontSize: 14, color: colors.text },
   segment: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.5)',
-    borderWidth: 1,
-    borderColor: colors.glassEdge,
+    backgroundColor: colors.fill,
     borderRadius: radius.input,
     padding: 4,
   },
@@ -1080,9 +940,9 @@ const s = StyleSheet.create({
     top: 4,
     bottom: 4,
     left: 4,
-    borderRadius: 12,
+    borderRadius: 9,
     backgroundColor: '#fff',
-    boxShadow: '0px 3px 10px rgba(52,46,140,0.14)',
+    boxShadow: '0px 1px 3px rgba(17,18,20,0.10)',
   },
   segmentItem: {
     flex: 1,
@@ -1092,7 +952,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-  segmentText: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.textMuted },
+  segmentText: { fontFamily: fonts.medium, fontSize: 14, color: colors.textMuted },
   attribution: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1100,9 +960,7 @@ const s = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderWidth: 1,
-    borderColor: colors.glassEdge,
+    backgroundColor: 'rgba(246,246,244,0.94)',
   },
-  attributionText: { fontFamily: fonts.medium, fontSize: 11, color: colors.textSecondary },
+  attributionText: { fontFamily: fonts.regular, fontSize: 11, color: colors.textMuted },
 })

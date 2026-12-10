@@ -16,6 +16,13 @@ A native Android (Solana Seeker) payments app. `apps/mobile` is Expo / React Nat
 - Every screen showing prices, PnL or token safety renders
   "Market & safety data powered by CoinGecko".
 
+## Design system ("Quiet", `apps/mobile/src/ui/theme.ts`)
+
+- Neutral canvas, white cards with hairline borders, Inter throughout, and ink-black primary buttons.
+- Colour carries meaning only: green for gains, red for danger, amber for demo. The icon blue is a rare accent for links and selection.
+- No gradients, glows, shimmer, confetti or decorative blobs. Elevation only on floating things (tab bar, sheets).
+- Use the kit primitives (`Glass`, `Button`, `IconBubble`, `T`) rather than one-off colours.
+
 ## Checks before committing
 
 - `apps/api`: `npm test` and `npx tsc --noEmit`. There is no Prettier config here, so don't run Prettier in this app.

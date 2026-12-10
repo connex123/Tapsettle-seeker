@@ -1,30 +1,39 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQuery } from '@tanstack/react-query'
-import { LinearGradient } from 'expo-linear-gradient'
 import { router } from 'expo-router'
 import { useMemo, useState, type ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
-import { useFx } from '@/data/hooks'
+import { useFx, useMoney } from '@/data/hooks'
 import { usePortfolio } from '@/data/market'
 import { DEMO_MERCHANT, DEMO_PAYER } from '@/demo/fixtures'
 import { loadReclaimOptions, planRecoverSafe } from '@/features/checkout/engine'
 import { summarize } from '@/features/wallet/portfolio'
 import { api } from '@/lib/api'
 import type { FiatCode } from '@/lib/constants'
-import { formatFiat, formatToken, formatUsd, lamportsToSol } from '@/lib/format'
+import { formatFiat, formatToken, lamportsToSol } from '@/lib/format'
 import { useSettings } from '@/state/settings'
 import { useWallet } from '@/state/wallet'
 import { feel } from '@/ui/feedback'
 import { Button } from '@/ui/kit'
 import { PressableScale, Skeleton } from '@/ui/motion'
-import { colors, fonts, shadows, space, toneColors, type Tone } from '@/ui/theme'
+import { colors, fonts, radius, space, toneColors, type Tone } from '@/ui/theme'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
 /** A typical bill in each currency, for the live conversion example. */
 export function sampleBill(fiat: FiatCode): string {
-  return fiat === 'NGN' ? '15000' : fiat === 'PHP' ? '650' : fiat === 'BRL' ? '60' : '12.50'
+  return SAMPLE_BILLS[fiat]
+}
+const SAMPLE_BILLS: Record<FiatCode, string> = {
+  USD: '12.50',
+  EUR: '11.50',
+  GBP: '9.80',
+  NGN: '15000',
+  PHP: '650',
+  BRL: '62',
+  CAD: '17',
+  AUD: '19',
 }
 
 /** Create a demo payment request (devnet, no real funds) and return its Solana Pay URI. */
@@ -42,59 +51,57 @@ async function demoRequest(fiat: FiatCode) {
 
 function Feature({
   icon,
-  tone,
-  kicker,
+  title,
   value,
+  valueTone,
   loading,
   caption,
   cta,
   onPress,
   busy,
+  last,
 }: {
   icon: Icon
-  tone: Tone
-  kicker: string
+  title: string
   value: string
+  valueTone?: Tone
   loading?: boolean
   caption: string
   cta: string
   onPress: () => void
   busy?: boolean
+  last?: boolean
 }) {
-  const c = toneColors[tone]
   return (
     <PressableScale
       onPress={onPress}
       disabled={busy}
-      scaleTo={0.96}
-      style={st.card}
+      scaleTo={0.99}
+      style={[st.row, !last && st.rowDivider]}
       accessibilityRole="button"
-      accessibilityLabel={`${kicker}. ${cta}`}
+      accessibilityLabel={`${title}: ${value}. ${cta}`}
     >
-      <View style={[st.icon, { boxShadow: `0px 6px 14px ${c.solid}55` }]}>
-        <LinearGradient
-          colors={c.gradient as unknown as [string, string]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <Ionicons name={icon} size={18} color="#fff" />
+      <View style={st.icon}>
+        <Ionicons name={icon} size={18} color={colors.text} />
       </View>
-      <Text style={st.kicker}>{kicker}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={st.title}>{title}</Text>
+        <Text style={st.caption} numberOfLines={1}>
+          {busy ? 'Opening…' : caption}
+        </Text>
+      </View>
       {loading ? (
-        <Skeleton height={22} width={90} />
+        <Skeleton height={18} width={56} />
       ) : (
-        <Text style={[st.value, { color: c.fg }]} numberOfLines={1} adjustsFontSizeToFit>
+        <Text
+          style={[st.value, valueTone && { color: toneColors[valueTone].fg }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
           {value}
         </Text>
       )}
-      <Text style={st.caption} numberOfLines={2}>
-        {caption}
-      </Text>
-      <View style={st.ctaRow}>
-        <Text style={[st.cta, { color: c.fg }]}>{busy ? 'Opening…' : cta}</Text>
-        <Ionicons name="arrow-forward" size={13} color={c.fg} />
-      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </PressableScale>
   )
 }
@@ -107,18 +114,19 @@ export function Showcase() {
   const settings = useSettings()
   const wallet = useWallet()
   const fx = useFx(settings.fiat)
+  const money = useMoney()
   const portfolio = usePortfolio()
   const [busy, setBusy] = useState<'sample' | 'fake' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const owner = wallet.address ?? (settings.demo ? DEMO_PAYER : null)
+  const sample = settings.demo && !wallet.address
+  const owner = wallet.address ?? (sample ? DEMO_PAYER : null)
   const solUsd = fx.data?.pricesUsd.SOL
   // Same key as the Recover screen, so the number matches and loads once.
   const reclaim = useQuery({
-    queryKey: ['reclaim', owner, settings.cluster, settings.demo],
+    queryKey: ['reclaim', owner, settings.cluster, sample],
     enabled: !!owner && !!solUsd,
-    queryFn: () =>
-      loadReclaimOptions({ owner: owner!, cluster: settings.cluster, demo: settings.demo, solUsd: solUsd! }),
+    queryFn: () => loadReclaimOptions({ owner: owner!, cluster: settings.cluster, demo: sample, solUsd: solUsd! }),
     staleTime: 60_000,
   })
   const trappedUsd = useMemo(() => {
@@ -140,7 +148,7 @@ export function Showcase() {
       const intent = await demoRequest(settings.fiat)
       // Fake sticker: same request, but the money would go to someone else's wallet.
       const uri = kind === 'fake' ? intent.uri.replace(intent.merchant.address, DEMO_PAYER) : intent.uri
-      router.push({ pathname: '/checkout', params: { uri } })
+      router.push({ pathname: '/checkout', params: { uri, from: kind === 'fake' ? 'fake' : undefined } })
     } catch {
       feel.error()
       setError('Couldn’t reach TapSettle. Check your connection and try again.')
@@ -150,24 +158,11 @@ export function Showcase() {
   }
 
   return (
-    <View style={{ gap: space.md }}>
+    <View style={{ gap: space.lg }}>
       <View style={st.hero}>
-        <LinearGradient
-          colors={['#141B33', '#1E1A4D', '#2A1C5C']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <LinearGradient
-          colors={['rgba(91,77,255,0.55)', 'rgba(91,77,255,0)']}
-          start={{ x: 1, y: 0 }}
-          end={{ x: 0.3, y: 0.8 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <Text style={st.heroKicker}>THE PAYMENT APP FOR SEEKER</Text>
-        <Text style={st.heroTitle}>Pay with any token.{'\n'}The merchant gets the exact amount.</Text>
+        <Text style={st.heroTitle}>Pay with any token. The merchant gets the exact amount.</Text>
         <Text style={st.heroBody}>
-          Spend your gains first, dodge fake QR codes, and recover SOL trapped in your wallet.
+          TapSettle spends your gains first, blocks swapped QR codes, and finds SOL stuck in old accounts.
         </Text>
         <Button icon="play" loading={busy === 'sample'} onPress={() => void go('sample')}>
           Try a sample payment
@@ -175,56 +170,47 @@ export function Showcase() {
         {error ? <Text style={st.heroError}>{error}</Text> : null}
       </View>
 
-      <View style={st.grid}>
-        <Feature
-          icon="trending-up"
-          tone="profit"
-          kicker="PAY FROM PROFITS"
-          value={profitUsd !== null ? (profitUsd > 0 ? `+${formatUsd(profitUsd)}` : formatUsd(0)) : 'Gains first'}
-          loading={!!portfolio.owner && portfolio.isLoading}
-          caption={
-            profitUsd !== null
-              ? 'in gains you can spend, so your stack stays put'
-              : 'TapSettle spends tokens that are up before the rest'
-          }
-          cta="See your wallet"
-          onPress={() => router.navigate('/wallet')}
-        />
-        <Feature
-          icon="shield-checkmark"
-          tone="red"
-          kicker="FAKE-QR SHIELD"
-          value="Blocked"
-          caption="Swapped stickers can’t redirect your money"
-          cta="Try a fake QR"
-          busy={busy === 'fake'}
-          onPress={() => void go('fake')}
-        />
-        <Feature
-          icon="sparkles"
-          tone="teal"
-          kicker="TRAPPED SOL"
-          value={trappedUsd !== null ? formatUsd(trappedUsd) : 'Rent back'}
-          loading={!!owner && reclaim.isLoading}
-          caption={
-            trappedUsd !== null ? 'in empty token accounts, ready to claim' : 'Get back SOL locked in empty accounts'
-          }
-          cta="Recover it"
-          onPress={() => router.push('/recover')}
-        />
-        <Feature
-          icon="globe"
-          tone="blue"
-          kicker="ANY CURRENCY"
-          value={formatFiat(Number(bill), settings.fiat, { compact: true })}
-          caption={
-            usdc !== null
-              ? `= ${formatToken(usdc, 'USDC')} at the live rate`
-              : 'Charge in your currency, settle in USDC'
-          }
-          cta="Charge someone"
-          onPress={() => router.navigate('/receive')}
-        />
+      <View style={{ gap: space.sm }}>
+        <Text style={st.section}>What makes it different</Text>
+        <View style={st.list}>
+          <Feature
+            icon="trending-up"
+            title="Pay from profits"
+            value={profitUsd !== null ? (profitUsd > 0 ? `+${money(profitUsd)}` : money(0)) : 'Gains first'}
+            valueTone={profitUsd ? 'profit' : undefined}
+            loading={!!portfolio.owner && portfolio.isLoading}
+            caption="Gains are spent first"
+            cta="See your wallet"
+            onPress={() => router.navigate('/wallet')}
+          />
+          <Feature
+            icon="shield-checkmark-outline"
+            title="Fake-QR shield"
+            value="Try it"
+            caption="Swapped codes are stopped"
+            cta="Try a fake QR"
+            busy={busy === 'fake'}
+            onPress={() => void go('fake')}
+          />
+          <Feature
+            icon="sparkles-outline"
+            title="Trapped SOL"
+            value={trappedUsd !== null ? money(trappedUsd) : 'Check'}
+            loading={!!owner && reclaim.isLoading}
+            caption="In empty token accounts"
+            cta="Recover it"
+            onPress={() => router.push('/recover')}
+          />
+          <Feature
+            icon="globe-outline"
+            title="Any currency"
+            value={formatFiat(Number(bill), settings.fiat, { compact: true })}
+            caption={usdc !== null ? `= ${formatToken(usdc, 'USDC')} live` : 'Settles in USDC'}
+            cta="Charge someone"
+            onPress={() => router.navigate('/receive')}
+            last
+          />
+        </View>
       </View>
     </View>
   )
@@ -232,40 +218,35 @@ export function Showcase() {
 
 const st = StyleSheet.create({
   hero: {
-    borderRadius: 28,
+    borderRadius: radius.card,
     padding: space.xl,
     gap: space.md,
-    overflow: 'hidden',
-    boxShadow: '0px 18px 40px rgba(30,26,77,0.35)',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.hairline,
   },
-  heroKicker: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.6, color: 'rgba(255,255,255,0.6)' },
-  heroTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 31, letterSpacing: -0.7, color: '#fff' },
-  heroBody: { fontFamily: fonts.regular, fontSize: 14.5, lineHeight: 20, color: 'rgba(255,255,255,0.72)' },
-  heroError: { fontFamily: fonts.medium, fontSize: 13, color: '#FCA5A5' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  card: {
-    flexBasis: '48%',
-    flexGrow: 1,
-    padding: space.md,
-    gap: 4,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.95)',
-    boxShadow: shadows.card,
+  heroTitle: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.7, color: colors.text },
+  heroBody: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSecondary, marginBottom: 4 },
+  heroError: { fontFamily: fonts.medium, fontSize: 13, color: colors.redText },
+  section: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted, paddingHorizontal: 4 },
+  list: {
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.hairline,
+    paddingHorizontal: space.lg,
   },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 14 },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth * 2, borderBottomColor: colors.hairline },
   icon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    overflow: 'hidden',
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    backgroundColor: colors.fill,
   },
-  kicker: { fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 1.1, color: colors.textMuted },
-  value: { fontFamily: fonts.display, fontSize: 22, letterSpacing: -0.6 },
-  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.textSecondary, minHeight: 32 },
-  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  cta: { fontFamily: fonts.semibold, fontSize: 12.5 },
+  title: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.1, color: colors.text },
+  caption: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },
+  value: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text, maxWidth: 96 },
 })

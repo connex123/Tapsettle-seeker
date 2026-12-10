@@ -34,7 +34,7 @@ export default function Receive() {
   const settings = useSettings()
   const wallet = useWallet()
   const [amount, setAmount] = useState('0')
-  const [intent, setIntent] = useState<IntentView | null>(null)
+  const [intent, setIntent] = useState<(IntentView & { cancelToken?: string }) | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fx = useFx(settings.fiat)
@@ -86,7 +86,14 @@ export default function Receive() {
           setIntent(null)
           setAmount('0')
         }}
-        onSimulatePayer={(uri) => router.push({ pathname: '/checkout', params: { uri } })}
+        onCancel={() => {
+          // Expire it on the server too, so nobody can pay an abandoned code. Best effort: if the
+          // network is down the request still expires on its own.
+          if (intent.cancelToken) void api.cancelIntent(intent.intentId, intent.cancelToken).catch(() => {})
+          setIntent(null)
+          setAmount('0')
+        }}
+        onSimulatePayer={(uri) => router.push({ pathname: '/checkout', params: { uri, from: 'charge' } })}
       />
     )
   }
@@ -126,7 +133,7 @@ export default function Receive() {
               Amount to charge
             </T>
             <Row gap={6}>
-              <PulseDot color={fx.data ? '#34D399' : colors.onInkFaint} size={6} />
+              <PulseDot color={fx.data ? '#5BD68A' : colors.onInkFaint} size={6} />
               <Text style={{ fontFamily: fonts.medium, fontSize: 11.5, color: colors.onInkMuted }}>
                 {fx.data ? 'Live rate' : 'Fetching rate…'}
               </Text>

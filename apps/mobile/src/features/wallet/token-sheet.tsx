@@ -5,9 +5,10 @@ import Animated, { useAnimatedProps, useSharedValue, withDelay, withSpring } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
+import { useMoney } from '@/data/hooks'
 import { useTokenSafety } from '@/data/market'
 import type { PayableToken } from '@/lib/api'
-import { formatCompactUsd, formatPct, formatPrice, formatToken, formatUsd } from '@/lib/format'
+import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
 import { feel } from '@/ui/feedback'
 import { Attribution, IconButton, Pill, Row, T, TokenAvatar } from '@/ui/kit'
 import { Skeleton, Enter } from '@/ui/motion'
@@ -18,10 +19,10 @@ import { SHIELD_REASON, trustBand } from './portfolio'
 
 const APath = Animated.createAnimatedComponent(Path)
 const BAND = {
-  high: { color: '#10B981', label: 'High trust' },
-  mid: { color: '#F59E0B', label: 'Medium trust' },
-  low: { color: '#EF4444', label: 'Low trust' },
-  unknown: { color: '#94A3B8', label: 'Not scored' },
+  high: { color: colors.profit, label: 'High trust' },
+  mid: { color: colors.amber, label: 'Medium trust' },
+  low: { color: colors.red, label: 'Low trust' },
+  unknown: { color: colors.textMuted, label: 'Not scored' },
 } as const
 
 /** Semicircle gauge that sweeps to the GeckoTerminal trust score. */
@@ -41,9 +42,9 @@ function TrustGauge({ score }: { score: number | null }) {
       <Svg width={W} height={R + 18}>
         <Defs>
           <LinearGradient id="gauge" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#EF4444" />
-            <Stop offset="0.5" stopColor="#F59E0B" />
-            <Stop offset="1" stopColor="#10B981" />
+            <Stop offset="0" stopColor={colors.red} />
+            <Stop offset="0.5" stopColor={colors.amber} />
+            <Stop offset="1" stopColor={colors.profit} />
           </LinearGradient>
         </Defs>
         <Path d={arc} stroke="rgba(15,23,42,0.08)" strokeWidth={12} strokeLinecap="round" fill="none" />
@@ -79,7 +80,7 @@ function Check({
   icon?: ComponentProps<typeof Ionicons>['name']
 }) {
   const c = ok === null ? colors.textMuted : ok ? colors.profitText : colors.redText
-  const bg = ok === null ? 'rgba(15,23,42,0.05)' : ok ? colors.profitSoft : colors.redSoft
+  const bg = ok === null ? colors.fill : ok ? colors.profitSoft : colors.redSoft
   return (
     <Row style={{ paddingVertical: 10 }}>
       <View style={[st.checkIcon, { backgroundColor: bg }]}>
@@ -96,6 +97,7 @@ function Check({
 export function TokenSheet({ token, onClose }: { token: PayableToken | null; onClose: () => void }) {
   const insets = useSafeAreaInsets()
   const safety = useTokenSafety(token && !token.isCore ? token.mint : null)
+  const money = useMoney()
   useEffect(() => {
     if (token) feel.sheet()
   }, [token])
@@ -130,7 +132,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <View style={{ gap: 2 }}>
                 <T variant="overline">Your balance</T>
-                <Text style={st.big}>{formatUsd(token.valueUsd)}</Text>
+                <Text style={st.big}>{money(token.valueUsd)}</Text>
                 <T variant="small">{formatToken(token.balance, token.symbol)}</T>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 2 }}>
@@ -143,12 +145,12 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
             </Row>
             {token.pnlUsd !== null ? (
               <Row style={{ justifyContent: 'space-between' }}>
-                <T variant="label">Unrealized PnL</T>
+                <T variant="label">Profit if you sold now</T>
                 <Pill
                   tone={token.pnlUsd >= 0 ? 'profit' : 'red'}
                   icon={token.pnlUsd >= 0 ? 'trending-up' : 'trending-down'}
                 >
-                  {`${token.pnlUsd >= 0 ? '+' : '−'}${formatUsd(Math.abs(token.pnlUsd))}${token.pnlPct !== null ? ` · ${formatPct(token.pnlPct, 1)}` : ''}`}
+                  {`${token.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(token.pnlUsd))}${token.pnlPct !== null ? ` · ${formatPct(token.pnlPct, 1)}` : ''}`}
                 </Pill>
               </Row>
             ) : null}
@@ -181,7 +183,7 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
               <>
                 <TrustGauge score={score} />
                 <T variant="small" center>
-                  GeckoTerminal trust score
+                  Trust score from CoinGecko’s GeckoTerminal
                 </T>
                 {safety.isLoading ? (
                   <View style={{ gap: 10 }}>
@@ -195,10 +197,10 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
                       <Check ok={false} label={SHIELD_REASON[token.blockReason]} icon="alert" />
                     ) : null}
                     <Check ok={s ? s.gtVerified : null} label="Verified on GeckoTerminal" />
-                    <Check ok={s ? !s.isHoneypot : null} label="Not a honeypot" />
+                    <Check ok={s ? !s.isHoneypot : null} label="You can sell it (not a honeypot)" />
                     <Check
                       ok={s ? (s.hasMintAuthority === null ? null : !s.hasMintAuthority) : null}
-                      label="Supply can’t be minted"
+                      label="No one can print more of it"
                     />
                     <Check
                       ok={s ? (s.hasFreezeAuthority === null ? null : !s.hasFreezeAuthority) : null}
@@ -249,19 +251,19 @@ export function TokenSheet({ token, onClose }: { token: PayableToken | null; onC
 }
 
 const st = StyleSheet.create({
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(11,18,34,0.42)' },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(17,18,20,0.36)' },
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     maxHeight: '88%',
-    backgroundColor: '#F6F8FC',
+    backgroundColor: colors.canvas,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 20,
     paddingTop: 10,
-    boxShadow: '0px -10px 40px rgba(11,18,34,0.18)',
+    boxShadow: '0px -4px 24px rgba(17,18,20,0.10)',
   },
   grabber: {
     alignSelf: 'center',

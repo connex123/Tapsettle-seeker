@@ -41,13 +41,7 @@ export function QrFrame({ children, size, active = true }: { children: ReactNode
 
   return (
     <View style={{ width: outer, height: outer, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFill,
-          { borderRadius: 34, boxShadow: '0px 0px 36px rgba(91,77,255,0.55)', backgroundColor: 'transparent' },
-          glow,
-        ]}
-      />
+      <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 34, backgroundColor: 'transparent' }, glow]} />
       <View
         style={{
           width: outer,
@@ -56,19 +50,21 @@ export function QrFrame({ children, size, active = true }: { children: ReactNode
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: 'rgba(255,255,255,0.6)',
+          backgroundColor: colors.surface,
+          borderWidth: StyleSheet.hairlineWidth * 2,
+          borderColor: colors.hairline,
         }}
       >
         {active ? (
           <Animated.View style={[{ position: 'absolute', width: diag, height: diag }, rot]}>
             <LinearGradient
               colors={[
-                'rgba(91,77,255,0)',
-                'rgba(91,77,255,0)',
-                colors.brand,
-                colors.cyan,
-                'rgba(34,195,238,0)',
-                'rgba(34,195,238,0)',
+                'rgba(17,18,20,0)',
+                'rgba(17,18,20,0)',
+                'rgba(17,18,20,0.35)',
+                'rgba(17,18,20,0.35)',
+                'rgba(17,18,20,0)',
+                'rgba(17,18,20,0)',
               ]}
               locations={[0, 0.3, 0.46, 0.54, 0.7, 1]}
               start={{ x: 0, y: 0 }}

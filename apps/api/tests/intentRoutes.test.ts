@@ -107,6 +107,34 @@ describe('POST /api/intents', () => {
   })
 })
 
+describe('cancel (merchant only)', () => {
+  it('returns the cancel token to the creator only, and cancels with it', async () => {
+    const { app, post } = setup()
+    const { body } = await createIntent(post)
+    expect(body.cancelToken).toMatch(/^[0-9a-f]{32}$/)
+    // Not in the public view, the QR or the live stream.
+    const view = await (await app.request(`/api/intents/${body.intentId}`)).json()
+    expect(view.cancelToken).toBeUndefined()
+    expect(body.uri).not.toContain(body.cancelToken)
+
+    expect((await post(`/api/intents/${body.intentId}/cancel`, { cancelToken: 'f'.repeat(32) })).status).toBe(403)
+    expect((await post(`/api/intents/${body.intentId}/cancel`, {})).status).toBe(400)
+    const ok = await post(`/api/intents/${body.intentId}/cancel`, { cancelToken: body.cancelToken })
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).status).toBe('expired')
+    // Cancelling twice, or paying a cancelled request, is refused.
+    expect((await post(`/api/intents/${body.intentId}/cancel`, { cancelToken: body.cancelToken })).status).toBe(409)
+  })
+
+  it('cannot cancel a request that is already paid', async () => {
+    const { post } = setup()
+    const { body } = await createIntent(post, { demo: true, cluster: 'devnet' })
+    await post(`/api/intents/${body.intentId}/demo-settle`, {})
+    const r = await post(`/api/intents/${body.intentId}/cancel`, { cancelToken: body.cancelToken })
+    expect(r.status).toBe(409)
+  })
+})
+
 describe('Demo Mode settle', () => {
   it('settles devnet demo requests only', async () => {
     const { post } = setup()

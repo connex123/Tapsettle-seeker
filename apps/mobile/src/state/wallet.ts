@@ -64,9 +64,13 @@ export async function connectWallet(): Promise<string | null> {
 }
 
 export async function disconnectWallet() {
-  await SeekerConnect.disconnect()
-  $wallet.setKey('address', null)
-  updateSettings({ sessionToken: null })
+  try {
+    await SeekerConnect.disconnect()
+  } finally {
+    // Forget the wallet locally even if the SDK call fails, so the app never shows a stale address.
+    $wallet.setKey('address', null)
+    updateSettings({ sessionToken: null })
+  }
 }
 
 /** Cluster changed: the cached authorization is chain-specific, so reconfigure and re-restore. */

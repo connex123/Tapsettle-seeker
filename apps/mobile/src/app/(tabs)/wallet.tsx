@@ -4,14 +4,15 @@ import { useMemo, useState } from 'react'
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import Animated from 'react-native-reanimated'
 
+import { useMoney } from '@/data/hooks'
 import { useLivePrices, useMarkets, usePortfolio } from '@/data/market'
 import { ChangeChip, LivePrice, MarketCard, MarketCardSkeleton } from '@/features/wallet/market-card'
 import { SHIELD_REASON, summarize, withLivePrices } from '@/features/wallet/portfolio'
 import { TokenSheet } from '@/features/wallet/token-sheet'
 import type { MarketAsset, PayableToken } from '@/lib/api'
 import { WSOL_MINT } from '@/lib/constants'
-import { formatCompactUsd, formatPct, formatPrice, formatToken, formatUsd } from '@/lib/format'
-import { setDemo } from '@/state/settings'
+import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
+import { setDemo, useSettings } from '@/state/settings'
 import { onClusterChanged, useWallet } from '@/state/wallet'
 import { Sparkline } from '@/ui/illustrations'
 import {
@@ -43,7 +44,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
   const lo = s.length ? Math.min(...s) : null
   const hi = s.length ? Math.max(...s) : null
   return (
-    <InkCard glow={up ? ['#10B981', '#3B9BFF'] : ['#EF4444', '#8B5CF6']}>
+    <InkCard>
       <Row style={{ justifyContent: 'space-between' }}>
         <Row gap={10}>
           <TokenAvatar symbol={asset.symbol} imageUrl={asset.imageUrl} size={34} />
@@ -67,7 +68,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
             values={s}
             width={chartW}
             height={92}
-            color={up ? '#34D399' : '#F87171'}
+            color={up ? '#5BD68A' : '#FF7A70'}
             fit
             id={`hero-${asset.key}`}
           />
@@ -104,6 +105,7 @@ function MarketHero({ asset }: { asset: MarketAsset }) {
 function TokenRow({ t, live, onPress }: { t: PayableToken; live?: number; onPress: () => void }) {
   const price = live ?? t.priceUsd
   const value = live ? t.balance * live : t.valueUsd
+  const money = useMoney()
   return (
     <PressableScale
       onPress={onPress}
@@ -121,7 +123,7 @@ function TokenRow({ t, live, onPress }: { t: PayableToken; live?: number; onPres
           <T variant="small" numberOfLines={1}>{`${formatToken(t.balance, '')}· ${formatPrice(price)}`}</T>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={{ fontFamily: fonts.displaySemi, fontSize: 15, color: colors.text }}>{formatUsd(value)}</Text>
+          <Text style={{ fontFamily: fonts.displaySemi, fontSize: 15, color: colors.text }}>{money(value)}</Text>
           {t.pnlPct !== null ? (
             <Text
               style={{
@@ -147,6 +149,7 @@ export default function Wallet() {
   const markets = useMarkets()
   const portfolio = usePortfolio()
   const wallet = useWallet()
+  const settings = useSettings()
   const [selected, setSelected] = useState<MarketAsset['key']>('SOL')
   const [sheet, setSheet] = useState<PayableToken | null>(null)
   const [showShielded, setShowShielded] = useState(false)
@@ -169,6 +172,7 @@ export default function Wallet() {
     }, 0)
   }, [summary, ticks, portfolio.demo])
   const counted = useCountUp(liveTotal, 900)
+  const money = useMoney()
   const cardW = Math.min(150, (width - 40 - space.sm * 2) / 2.6)
 
   return (
@@ -236,12 +240,20 @@ export default function Wallet() {
       </Reveal>
 
       <Reveal i={3} style={{ gap: space.sm }}>
-        <SectionLabel right={portfolio.demo ? <Pill tone="amber">Demo wallet</Pill> : undefined}>
+        <SectionLabel
+          right={
+            portfolio.demo ? (
+              <Pill tone="amber">Demo wallet</Pill>
+            ) : settings.cluster === 'devnet' && wallet.address ? (
+              <Pill>Mainnet holdings</Pill>
+            ) : undefined
+          }
+        >
           Your wallet
         </SectionLabel>
         {portfolio.demo && !wallet.address ? (
           <PressableScale onPress={() => router.navigate('/profile')} scaleTo={0.98} accessibilityRole="button">
-            <Glass padding={space.md} tint="rgba(245,158,11,0.06)">
+            <Glass padding={space.md} tint={colors.amberSoft}>
               <Row>
                 <IconBubble icon="flask" tone="amber" size={34} />
                 <View style={{ flex: 1 }}>
@@ -300,7 +312,7 @@ export default function Wallet() {
             <Glass strong>
               <T variant="overline">Total value</T>
               <Text style={{ fontFamily: fonts.display, fontSize: 36, letterSpacing: -1.2, color: colors.text }}>
-                {formatUsd(counted)}
+                {money(counted)}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {summary.pnlUsd !== null ? (
@@ -308,7 +320,7 @@ export default function Wallet() {
                     tone={summary.pnlUsd >= 0 ? 'profit' : 'red'}
                     icon={summary.pnlUsd >= 0 ? 'trending-up' : 'trending-down'}
                   >
-                    {`${summary.pnlUsd >= 0 ? '+' : '−'}${formatUsd(Math.abs(summary.pnlUsd))}${summary.pnlPct !== null ? ` · ${formatPct(summary.pnlPct, 1)}` : ''} unrealized`}
+                    {`${summary.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(summary.pnlUsd))}${summary.pnlPct !== null ? ` · ${formatPct(summary.pnlPct, 1)}` : ''} unrealized`}
                   </Pill>
                 ) : (
                   <Pill tone="neutral" icon="time-outline">
@@ -331,7 +343,7 @@ export default function Wallet() {
                     <IconBubble icon="sparkles" tone="profit" size={34} />
                     <View style={{ flex: 1 }}>
                       <T variant="label" style={{ color: colors.profitText }}>
-                        {`${formatUsd(summary.spendableProfitUsd)} in spendable profit`}
+                        {`${money(summary.spendableProfitUsd)} in spendable profit`}
                       </T>
                       <T variant="small">TapSettle pays from your gains first.</T>
                     </View>
@@ -362,7 +374,7 @@ export default function Wallet() {
 
             {summary.shielded.length ? (
               <Animated.View>
-                <Glass padding={space.md} style={{ paddingVertical: space.xs }} tint="rgba(59,130,246,0.05)">
+                <Glass padding={space.md} style={{ paddingVertical: space.xs }}>
                   <PressableScale onPress={() => setShowShielded((v) => !v)} scaleTo={0.99} accessibilityRole="button">
                     <Row style={{ paddingVertical: space.md }}>
                       <IconBubble icon="shield-checkmark" tone="blue" size={36} />

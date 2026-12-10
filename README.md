@@ -59,6 +59,7 @@ Every screen with prices, PnL or safety verdicts shows **"Market & safety data p
 | `POST /api/shortfall/evaluate-burn-candidates` | `SAFE_TO_BURN` / `UNINDEXED_MANUAL_ONLY` / `PROTECTED_DO_NOT_BURN` |
 | `POST /api/intents` → `GET /api/intents/:id/stream` | Merchant payment request (Solana Pay URI with `reference`) and live Paid ✓ over SSE |
 | `POST /api/intents/:id/claim` | Payer reports a signature; **verified on-chain** (reference + merchant balance delta) |
+| `POST /api/intents/:id/cancel` | Merchant cancels an open request. Needs the `cancelToken` returned only at creation, so payers can’t cancel it |
 | `POST /api/quote/lock` → `POST /api/quote/execute` | Jupiter v2 exact-output emulation (merchant receives ≥ the bill), then execute + verify |
 | `GET /api/identity/resolve/:handle`, `/reverse/:addr` | `.skr` names + Seeker Genesis Token badge |
 | `POST /api/siws/nonce`, `/api/siws/verify`, `GET /api/session` | Sign-In With Solana, server-verified, SGT-gated merchant badge |

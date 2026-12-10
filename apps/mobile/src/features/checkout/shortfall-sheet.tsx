@@ -11,7 +11,7 @@ import { PressableScale, Skeleton, Enter } from '@/ui/motion'
 import { colors, gradients, motion, space } from '@/ui/theme'
 
 const KIND_LABEL: Record<ReclaimOption['kind'], string> = {
-  withdraw_excess: 'Trapped rent',
+  withdraw_excess: 'Extra deposit',
   close_empty: 'Empty account',
   unwrap: 'Unwrap SOL',
   burn_close: 'Burn dust & close',
@@ -80,11 +80,11 @@ export function ShortfallSheet({
   const need = Number(shortLamports)
   const got = plan ? Number(plan.covered ? shortLamports : shortLamports - plan.remainingLamports) : 0
   return (
-    <Glass tint="rgba(14,165,164,0.07)">
+    <Glass>
       <Row>
         <IconBubble icon="layers" tone="teal" />
         <View style={{ flex: 1, gap: 2 }}>
-          <T variant="h3">Shortfall Cover</T>
+          <T variant="h3">Fee cover</T>
           <T variant="small">A little short on SOL — we’ll recover some from your wallet.</T>
         </View>
         <Pill tone="teal">{`Need ${formatSol(shortLamports)}`}</Pill>
@@ -116,9 +116,9 @@ export function ShortfallSheet({
                 gap: space.md,
                 padding: space.md,
                 borderRadius: 16,
-                backgroundColor: burn ? 'rgba(239,68,68,0.07)' : 'rgba(255,255,255,0.75)',
+                backgroundColor: burn ? colors.redSoft : colors.surface,
                 borderWidth: 1,
-                borderColor: on ? (burn ? 'rgba(239,68,68,0.4)' : 'rgba(14,165,164,0.45)') : 'rgba(255,255,255,0.9)',
+                borderColor: on ? (burn ? 'rgba(217,48,37,0.4)' : colors.ink) : colors.hairline,
               }}
             >
               <IconBubble icon={KIND_ICON[o.kind]} tone={burn ? 'red' : 'teal'} size={34} soft />

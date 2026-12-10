@@ -17,7 +17,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 
 import { feel, haptic } from './feedback'
-import { colors, fonts, gradients, motion, shadows, toneColors, type Tone } from './theme'
+import { colors, fonts, gradients, motion, toneColors, type Tone } from './theme'
 
 const KNOB = 52
 const PAD = 5
@@ -118,21 +118,15 @@ export function SlideToConfirm({
       accessibilityActions={[{ name: 'activate', label }]}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'activate' && !disabled && !loading && onConfirm()}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[s.track, { opacity: disabled ? 0.5 : 1 }, !disabled && { boxShadow: shadows.card }]}
+      style={[s.track, { opacity: disabled ? 0.5 : 1 }]}
     >
-      <LinearGradient
-        colors={['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.6)']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
       <Animated.View style={[s.fill, fill]}>
         <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       </Animated.View>
       <Animated.View style={[s.labelWrap, labelStyle]} pointerEvents="none">
         {loading ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <ActivityIndicator color={colors.brand} />
+            <ActivityIndicator color={colors.text} />
             <Text style={s.label}>Confirm in your wallet…</Text>
           </View>
         ) : (
@@ -142,12 +136,6 @@ export function SlideToConfirm({
       <GestureDetector gesture={gesture}>
         <Animated.View style={[s.knob, knob]}>
           <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient
-            colors={['rgba(255,255,255,0.35)', 'rgba(255,255,255,0)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 0.7 }}
-            style={StyleSheet.absoluteFill}
-          />
           {loading ? <ActivityIndicator color="#fff" /> : <Ionicons name={icon} size={24} color="#fff" />}
         </Animated.View>
       </GestureDetector>
@@ -161,10 +149,11 @@ const s = StyleSheet.create({
     borderRadius: (KNOB + PAD * 2) / 2,
     overflow: 'hidden',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.glassEdge,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.border,
   },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 40, overflow: 'hidden', opacity: 0.22 },
+  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 40, overflow: 'hidden', opacity: 0.1 },
   labelWrap: { position: 'absolute', left: KNOB + 20, right: 20, alignItems: 'center' },
   label: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text, letterSpacing: -0.1 },
   knob: {
@@ -176,6 +165,5 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: shadows.glow,
   },
 })

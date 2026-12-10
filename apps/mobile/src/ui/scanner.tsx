@@ -20,7 +20,7 @@ const THICK = 4
 
 function Corner({ pos, locked }: { pos: 'tl' | 'tr' | 'bl' | 'br'; locked: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(locked.value, [0, 1], ['#FFFFFF', '#34D399']),
+    borderColor: interpolateColor(locked.value, [0, 1], ['#FFFFFF', '#3DDC84']),
   }))
   const edges = {
     tl: { top: 0, left: 0, borderTopWidth: THICK, borderLeftWidth: THICK, borderTopLeftRadius: 22 },
@@ -82,7 +82,7 @@ export function ScannerOverlay({ active, hit }: { active: boolean; hit: number }
         locations={[0, 0.25, 0.7, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#34D399' }, flash]} />
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }, flash]} />
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
         <Animated.View style={[{ width: '64%', aspectRatio: 1 }, frame]}>
           <Corner pos="tl" locked={locked} />
@@ -91,10 +91,10 @@ export function ScannerOverlay({ active, hit }: { active: boolean; hit: number }
           <Corner pos="br" locked={locked} />
           <Animated.View style={[{ position: 'absolute', left: 10, right: 10, height: 3 }, beamStyle]}>
             <LinearGradient
-              colors={['rgba(34,195,238,0)', '#22C3EE', '#A78BFA', 'rgba(167,139,250,0)']}
+              colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.9)', 'rgba(255,255,255,0)']}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
-              style={{ flex: 1, borderRadius: 2, boxShadow: '0px 0px 14px rgba(34,195,238,0.9)' }}
+              style={{ flex: 1, borderRadius: 2 }}
             />
           </Animated.View>
         </Animated.View>

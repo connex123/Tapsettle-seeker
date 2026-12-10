@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, {
@@ -18,7 +17,7 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg'
 
 import { Float } from './motion'
-import { colors, fonts, gradients, shadows } from './theme'
+import { colors, fonts, shadows } from './theme'
 
 const APath = Animated.createAnimatedComponent(Path)
 const ACircle = Animated.createAnimatedComponent(Circle)
@@ -34,22 +33,16 @@ function useLoop(duration: number, delay = 0, reverse = false) {
 
 function GlassTile({ children, style }: { children: React.ReactNode; style?: object }) {
   return (
-    <View style={[{ borderRadius: 22, boxShadow: shadows.raised }, style]}>
+    <View style={[{ borderRadius: 18, boxShadow: shadows.raised }, style]}>
       <View
         style={{
-          borderRadius: 22,
+          borderRadius: 18,
           overflow: 'hidden',
-          borderWidth: 1,
-          borderColor: colors.glassEdge,
-          backgroundColor: 'rgba(255,255,255,0.7)',
+          borderWidth: StyleSheet.hairlineWidth * 2,
+          borderColor: colors.hairline,
+          backgroundColor: colors.surface,
         }}
       >
-        <LinearGradient
-          colors={gradients.glass}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
         {children}
       </View>
     </View>
@@ -58,7 +51,7 @@ function GlassTile({ children, style }: { children: React.ReactNode; style?: obj
 
 function Coin({
   size = 34,
-  colors: c = ['#5B4DFF', '#22C3EE'],
+  colors: c = ['#EDEFF1', '#3F4650'],
   label,
 }: {
   size?: number
@@ -71,16 +64,12 @@ function Coin({
         width: size,
         height: size,
         borderRadius: size / 2,
-        overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'center',
-        boxShadow: `0px 6px 14px ${c[0]}55`,
-        borderWidth: 1.5,
-        borderColor: 'rgba(255,255,255,0.9)',
+        backgroundColor: c[0],
       }}
     >
-      <LinearGradient colors={c} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      {label ? <Text style={{ fontFamily: fonts.display, color: '#fff', fontSize: size * 0.42 }}>{label}</Text> : null}
+      {label ? <Text style={{ fontFamily: fonts.semibold, color: c[1], fontSize: size * 0.42 }}>{label}</Text> : null}
     </View>
   )
 }
@@ -97,17 +86,11 @@ export function ProfitIllustration() {
   }))
   return (
     <View style={il.stage}>
-      <Float amplitude={7} style={{ position: 'absolute', top: 18, left: 6 }} delay={300}>
-        <Coin size={44} colors={['#8B5CF6', '#C26BFF']} label="J" />
-      </Float>
-      <Float amplitude={5} duration={2800} style={{ position: 'absolute', bottom: 26, right: 4 }}>
-        <Coin size={36} colors={['#10B981', '#22C3EE']} label="$" />
-      </Float>
       <Float amplitude={5}>
         <GlassTile style={{ width: 250 }}>
           <View style={{ padding: 18, gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Coin size={38} colors={['#5B4DFF', '#8B5CF6']} label="J" />
+              <Coin size={38} colors={['#EFEDF6', '#4E4680']} label="J" />
               <View style={{ flex: 1 }}>
                 <Text style={il.strong}>JUP</Text>
                 <Text style={il.dim}>You’re up on this one</Text>
@@ -120,8 +103,8 @@ export function ProfitIllustration() {
             <Svg width={214} height={76} viewBox="0 0 214 76">
               <Defs>
                 <SvgGradient id="pl" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor="#5B4DFF" />
-                  <Stop offset="1" stopColor="#10B981" />
+                  <Stop offset="0" stopColor={colors.profit} />
+                  <Stop offset="1" stopColor={colors.profit} />
                 </SvgGradient>
               </Defs>
               <APath
@@ -174,7 +157,7 @@ function FlyingCoin({ from, delay }: { from: { x: number; y: number }; delay: nu
   }))
   return (
     <Animated.View style={[{ position: 'absolute' }, style]}>
-      <Coin size={20} colors={['#14B8A6', '#22C3EE']} />
+      <Coin size={20} colors={['#EDEFF1', '#3F4650']} />
     </Animated.View>
   )
 }
@@ -214,8 +197,8 @@ export function CoverIllustration() {
           <Svg width={150} height={150} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
             <Defs>
               <SvgGradient id="cv" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#0EA5A4" />
-                <Stop offset="1" stopColor="#22C3EE" />
+                <Stop offset="0" stopColor={colors.ink} />
+                <Stop offset="1" stopColor={colors.ink} />
               </SvgGradient>
             </Defs>
             <Circle cx={75} cy={75} r={R} stroke="rgba(15,23,42,0.07)" strokeWidth={10} fill="none" />
@@ -299,7 +282,7 @@ export function CurrencyIllustration() {
 
 // ───────────────────────────────────────── NFC: hold near tag
 
-export function NfcWaves({ size = 160, color = colors.brand }: { size?: number; color?: string }) {
+export function NfcWaves({ size = 160, color = colors.ink }: { size?: number; color?: string }) {
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       {[0, 1, 2].map((i) => (
@@ -310,18 +293,11 @@ export function NfcWaves({ size = 160, color = colors.brand }: { size?: number; 
           width: size * 0.42,
           height: size * 0.42,
           borderRadius: size,
-          overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
-          boxShadow: shadows.glow,
+          backgroundColor: colors.ink,
         }}
       >
-        <LinearGradient
-          colors={gradients.brand}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
         <Ionicons name="phone-portrait-outline" size={size * 0.18} color="#fff" />
       </View>
     </View>
@@ -378,7 +354,7 @@ export function EmptyReceipts() {
                   width: 28,
                   height: 28,
                   borderRadius: 9,
-                  backgroundColor: i === 2 ? colors.brand : 'rgba(91,77,255,0.25)',
+                  backgroundColor: i === 2 ? colors.ink : colors.fill,
                 }}
               />
               <View style={{ height: 6, width: 60, borderRadius: 3, backgroundColor: 'rgba(15,23,42,0.12)' }} />
@@ -470,7 +446,6 @@ const il = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 99,
-    boxShadow: '0px 4px 12px rgba(16,185,129,0.4)',
   },
   badgeText: { fontFamily: fonts.semibold, fontSize: 12, color: '#fff' },
   payRow: {

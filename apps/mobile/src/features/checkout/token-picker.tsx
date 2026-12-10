@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -8,7 +7,7 @@ import type { PayableToken, PayableTokens } from '@/lib/api'
 import { formatUsd } from '@/lib/format'
 import { Pill, Row, SectionLabel, T, TokenAvatar } from '@/ui/kit'
 import { PressableScale, Enter } from '@/ui/motion'
-import { colors, fonts, gradients, shadows, space } from '@/ui/theme'
+import { colors, fonts, radius, space } from '@/ui/theme'
 
 const BLOCK_COPY: Record<NonNullable<PayableToken['blockReason']>, string> = {
   impostor: 'Fake copy of a known token',
@@ -23,12 +22,6 @@ function Check({ on }: { on: boolean }) {
     <View style={s.checkWrap}>
       {on ? (
         <Enter variant="zoom" style={s.checkOn}>
-          <LinearGradient
-            colors={gradients.brand}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
           <Ionicons name="checkmark" size={15} color="#fff" />
         </Enter>
       ) : (
@@ -46,7 +39,7 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
   }, [selected, p])
   const ring = useAnimatedStyle(() => ({
     borderColor: interpolateColor(p.value, [0, 1], [colors.glassEdge, colors.brand]),
-    backgroundColor: interpolateColor(p.value, [0, 1], ['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.92)']),
+    backgroundColor: interpolateColor(p.value, [0, 1], [colors.surface, colors.surface]),
   }))
   return (
     <Enter variant="up" delay={60 + i * 45}>
@@ -58,14 +51,7 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
         accessibilityRole="radio"
         accessibilityState={{ selected, disabled }}
       >
-        <Animated.View
-          style={[
-            s.row,
-            ring,
-            selected && { boxShadow: '0px 8px 24px rgba(91,77,255,0.18)' },
-            disabled && { opacity: 0.5 },
-          ]}
-        >
+        <Animated.View style={[s.row, ring, selected && { borderColor: colors.ink }, disabled && { opacity: 0.5 }]}>
           <TokenAvatar symbol={t.symbol} imageUrl={t.imageUrl} size={42} />
           <View style={{ flex: 1, gap: 3 }}>
             <Row gap={6}>
@@ -102,18 +88,11 @@ function FeaturedCard({ t, selected, onPress }: { t: PayableToken; selected: boo
         accessibilityRole="radio"
         accessibilityState={{ selected }}
       >
-        <View style={[s.featured, selected && { boxShadow: shadows.glowSuccess }]}>
-          <LinearGradient
-            colors={['#ECFDF5', '#D1FAE5', '#CCFBF1']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={s.featuredGlow} />
+        <View style={[s.featured, selected && { borderColor: colors.profit }]}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row gap={8}>
               <Ionicons name="sparkles" size={14} color={colors.profitText} />
-              <Text style={s.featuredKicker}>PAY FROM PROFITS</Text>
+              <Text style={s.featuredKicker}>Pay from profits</Text>
             </Row>
             <Check on={selected} />
           </Row>
@@ -208,26 +187,19 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.ink,
   },
   checkOff: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: 'rgba(15,23,42,0.18)' },
   featured: {
-    borderRadius: 24,
+    borderRadius: radius.card,
     overflow: 'hidden',
     padding: space.lg,
     gap: space.md,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: colors.hairline,
   },
-  featuredGlow: {
-    position: 'absolute',
-    right: -50,
-    top: -50,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(16,185,129,0.18)',
-  },
-  featuredKicker: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.4, color: colors.profitText },
+  featuredKicker: { fontFamily: fonts.medium, fontSize: 13, color: colors.profitText },
   featuredSymbol: { fontFamily: fonts.display, fontSize: 22, color: colors.text, letterSpacing: -0.4 },
   featuredPct: { fontFamily: fonts.display, fontSize: 22, color: colors.profitText, letterSpacing: -0.4 },
 })

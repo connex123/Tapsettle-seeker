@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Linking, Text, View } from 'react-native'
+import { Linking, Share, Text, View } from 'react-native'
 
 import type { FiatCode } from '@/lib/constants'
 import { dayLabel, explorerTx, formatFiat, formatSol, formatUsd, timeLabel } from '@/lib/format'
@@ -37,6 +37,20 @@ const KIND: Record<Receipt['kind'], { icon: 'arrow-down' | 'arrow-up' | 'sparkle
   recovered: { icon: 'sparkles', tone: 'teal' },
 }
 
+/** Plain-text receipt for the share sheet: readable in any chat app, with the chain link when there is one. */
+function receiptText(r: Receipt, title: string, amount: string) {
+  return [
+    `TapSettle receipt: ${title.trim()}`,
+    amount ? `Amount: ${amount.replace('−', '')}` : null,
+    r.tokenLabel ? `Settled: ${r.tokenLabel}` : null,
+    `When: ${new Date(r.at).toLocaleString('en')}`,
+    r.demo ? 'Demo payment (no real funds moved)' : null,
+    r.signature ? `On-chain: ${explorerTx(r.signature, r.cluster)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
   const recovered = BigInt(r.recoveredLamports || '0')
   const k = KIND[r.kind]
@@ -55,10 +69,10 @@ function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
   return (
     <Enter variant="up" delay={40 * i}>
       <PressableScale
-        disabled={!r.signature}
-        scaleTo={0.98}
-        onPress={() => r.signature && Linking.openURL(explorerTx(r.signature, r.cluster))}
-        accessibilityRole={r.signature ? 'link' : undefined}
+        scaleTo={0.99}
+        onPress={() => void Share.share({ message: receiptText(r, title, amount) }).catch(() => {})}
+        accessibilityRole="button"
+        accessibilityLabel={`${title} ${amount}. Share receipt`}
       >
         <Row style={{ alignItems: 'flex-start', paddingVertical: space.md }}>
           <IconBubble icon={k.icon} tone={k.tone} size={40} />
@@ -90,10 +104,20 @@ function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
               ) : null}
               {r.demo ? <Pill tone="amber">Demo</Pill> : null}
               {r.signature ? (
-                <Pill tone="blue" icon="open-outline">
-                  Solscan
-                </Pill>
+                <PressableScale
+                  sound="none"
+                  onPress={() => Linking.openURL(explorerTx(r.signature!, r.cluster))}
+                  accessibilityRole="link"
+                  accessibilityLabel="View on Solscan"
+                >
+                  <Pill tone="blue" icon="open-outline">
+                    Solscan
+                  </Pill>
+                </PressableScale>
               ) : null}
+              <Pill tone="neutral" icon="share-outline">
+                Share
+              </Pill>
             </Row>
           </View>
         </Row>
@@ -137,7 +161,7 @@ export default function Receipts() {
       </Reveal>
 
       <Reveal i={1}>
-        <InkCard glow={['#10B981', '#5B4DFF']}>
+        <InkCard>
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <View style={{ gap: 2 }}>
               <T variant="overline" style={{ color: colors.onInkFaint }}>
@@ -164,7 +188,7 @@ export default function Receipts() {
             </View>
           </Row>
           <View onLayout={(e) => setChartW(e.nativeEvent.layout.width)} style={{ height: 60 }}>
-            {chartW ? <Sparkline values={week} width={chartW} height={60} color="#7DF9D0" /> : null}
+            {chartW ? <Sparkline values={week} width={chartW} height={60} color="#FFFFFF" /> : null}
           </View>
           <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg }}>

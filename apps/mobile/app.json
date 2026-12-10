@@ -20,7 +20,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "versionCode": 5
+      "versionCode": 7
     },
     "experiments": {
       "reactCompiler": true,
@@ -73,6 +73,7 @@
         }
       ],
       "./plugins/with-shortcuts-tile",
+      "./plugins/with-fresh-launcher-icon",
       [
         "expo-audio",
         {
@@ -91,6 +92,6 @@
       "favicon": "./assets/images/favicon.png",
       "output": "single"
     },
-    "version": "0.4.1"
+    "version": "0.5.1"
   }
 }

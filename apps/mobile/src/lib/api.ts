@@ -160,20 +160,28 @@ export type FxSnapshot = {
 
 type FetchLike = typeof fetch
 
+export const REQUEST_TIMEOUT_MS = 12_000
+
 export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
   async function call<T>(path: string, init?: { method?: string; body?: unknown; token?: string }): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json' }
     if (init?.body !== undefined) headers['content-type'] = 'application/json'
     if (init?.token) headers.authorization = `Bearer ${init.token}`
     let res: Response
+    // A hung connection must fail, not spin forever: every call gives up after REQUEST_TIMEOUT_MS.
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
     try {
       res = await fetchImpl(`${base}${path}`, {
         method: init?.method ?? (init?.body !== undefined ? 'POST' : 'GET'),
         headers,
         body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: ctrl.signal,
       })
     } catch {
       throw new ApiError(0, 'offline', 'Can’t reach TapSettle. Check your connection.')
+    } finally {
+      clearTimeout(timer)
     }
     const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null
     if (!res.ok && res.status !== 202) {
@@ -218,7 +226,10 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       label?: string
       cluster?: 'mainnet' | 'devnet'
       demo?: boolean
-    }) => call<IntentView>('/api/intents', { body }),
+    }) => call<IntentView & { cancelToken?: string }>('/api/intents', { body }),
+    /** Merchant only: the token comes back from createIntent and never appears in the QR. */
+    cancelIntent: (id: string, cancelToken: string) =>
+      call<IntentView>(`/api/intents/${enc(id)}/cancel`, { body: { cancelToken } }),
     intent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}`),
     refreshIntent: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/refresh`, { method: 'POST' }),
     claim: (id: string, signature: string) =>
