@@ -15,7 +15,7 @@ export function nfcSupported(): Promise<boolean> {
 /** Reads a Solana Pay link from an NFC tag/sticker (NDEF URI or text record). */
 export async function readPaymentTag(): Promise<string | null> {
   try {
-    await NfcManager.requestTechnology(NfcTech.Ndef, { alertMessage: 'Hold your phone near the TapSettle tag' })
+    await NfcManager.requestTechnology(NfcTech.Ndef, { alertMessage: 'Hold your phone to the merchant’s phone or tag' })
     const tag = await NfcManager.getTag()
     for (const record of tag?.ndefMessage ?? []) {
       const bytes = Uint8Array.from(record.payload as number[])
