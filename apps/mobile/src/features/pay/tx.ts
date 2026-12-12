@@ -29,7 +29,7 @@ export function compileToWire(instructions: Instruction[], feePayer: Address, li
     ),
   )
   const bytes = getTransactionEncoder().encode(tx)
-  if (bytes.length > 1232) throw new Error('Transaction too large')
+  if (bytes.length > 1232) throw new Error('This payment is too large for one transaction. Try fewer clean-ups.')
   return new Uint8Array(bytes)
 }
 
@@ -56,8 +56,8 @@ export function inspectJupiterTransaction(
   const bytes = fromBase64(base64)
   const tx = getTransactionDecoder().decode(bytes)
   const signers = Object.keys(tx.signatures)
-  if (!signers.includes(taker)) throw new Error('Swap transaction is not for this wallet')
-  if (signers.length > 2) throw new Error('Swap transaction asks for unexpected signers')
+  if (!signers.includes(taker)) throw new Error('This swap isn’t for your wallet, so TapSettle stopped it. Nothing was sent.')
+  if (signers.length > 2) throw new Error('This swap asks for unexpected signers, so TapSettle stopped it. Nothing was sent.')
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes)
   return { bytes, signers, feePayer: message.staticAccounts[0]! }
 }

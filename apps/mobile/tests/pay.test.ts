@@ -175,7 +175,7 @@ describe('Jupiter swap transaction checks', () => {
     const maker = addr()
     const tx = toBase64(fakeSignedWire([maker, PAYER]))
     expect(inspectJupiterTransaction(tx, PAYER)).toMatchObject({ signers: [maker, PAYER], feePayer: maker })
-    expect(() => inspectJupiterTransaction(tx, addr())).toThrow(/not for this wallet/)
+    expect(() => inspectJupiterTransaction(tx, addr())).toThrow(/isn’t for your wallet/)
     expect(() => inspectJupiterTransaction(toBase64(fakeSignedWire([maker, PAYER, addr()])), PAYER)).toThrow(
       /unexpected signers/,
     )

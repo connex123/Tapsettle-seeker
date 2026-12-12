@@ -6,7 +6,7 @@ import { useFx, useSolBalance } from '@/data/hooks'
 import { loadDevnetHoldings } from '@/data/devnet-holdings'
 import { DEMO_PAYER, demoPayableTokens } from '@/demo/fixtures'
 import { payDirect, paySwap } from '@/features/pay/flow'
-import { checkAgainstIntent, paymentMode, withModeIssue, type GuardResult } from '@/features/pay/guard'
+import { checkAgainstIntent, networkIssue, paymentMode, withModeIssue, type GuardResult } from '@/features/pay/guard'
 import { parsePaymentUri, UriError, type PaymentRequest } from '@/features/pay/uri'
 import type { ReclaimPlan } from '@/features/shortfall/types'
 import { api, ApiError, type IntentView, type PayableToken, type QuoteLock } from '@/lib/api'
@@ -15,10 +15,9 @@ import { formatToken, shortAddress } from '@/lib/format'
 import { rpcFor } from '@/lib/rpc'
 import { addReceipt } from '@/state/receipts'
 import { useSettings } from '@/state/settings'
-import { signTransactions, useWallet, walletErrorMessage, walletPort } from '@/state/wallet'
+import { useWallet, walletErrorMessage, walletPort } from '@/state/wallet'
 
 import {
-  demoSignatureWire,
   directTransferCost,
   directTransferWire,
   latestLifetime,
@@ -42,7 +41,7 @@ export type PayResult = {
 }
 
 const ERROR_COPY: Record<string, string> = {
-  price_moved: 'Price moved — tap Pay to refresh the quote.',
+  price_moved: 'The price moved. Slide to pay again for a fresh quote.',
   insufficient_funds: 'Not enough of this token to cover the bill.',
   insufficient_sol: 'Not enough SOL for network fees.',
   below_gasless_minimum: 'Too small for a no-SOL swap — pick another token or add a little SOL.',
@@ -96,7 +95,7 @@ export function useCheckout(uri: string) {
   const guard: GuardResult | null =
     // A failed lookup is a connection problem, not a fake code: no verdict until it loads.
     req && (!req.tapsettle || (intentQ.isFetched && !intentQ.isError))
-      ? withModeIssue(checkAgainstIntent(req, intent), mode.issue)
+      ? withModeIssue(checkAgainstIntent(req, intent), mode.issue, networkIssue(demo, req.cluster, settings.cluster))
       : null
 
   const target: PaymentTarget | null = intent
@@ -123,8 +122,10 @@ export function useCheckout(uri: string) {
       ? `≈ ${new Intl.NumberFormat('en', { style: 'currency', currency: fiat, currencyDisplay: 'narrowSymbol' }).format(tokenAmount * fx.data.prices[asset])}`
       : '')
 
-  const payer = wallet.address ?? (demo ? DEMO_PAYER : null)
-  const isDemoPayer = demo && payer === DEMO_PAYER
+  // A demo request is always paid by the sample wallet, never a real one: its holdings are samples,
+  // and a real wallet must never be asked to sign for a payment that moves nothing.
+  const payer = demo ? DEMO_PAYER : wallet.address
+  const isDemoPayer = demo
 
   const payableQ = useQuery({
     queryKey: ['payable', payer, target?.mint, Math.round((targetUsd ?? 0) * 100), demo, cluster],
@@ -265,14 +266,12 @@ export function useCheckout(uri: string) {
       let signature: string | null = null
       let confirming = false
       // The sample wallet signs nothing, so a demo with it never needs the network's blockhash.
-      const lifetime = demo && isDemoPayer ? null : await latestLifetime(cluster)
+      const lifetime = demo ? null : await latestLifetime(cluster)
       const recovered = plan?.netLamports && reclaim.length ? plan.netLamports : 0n
 
       if (demo) {
-        // Real signature from a connected wallet (devnet memo, signed only), then the demo settles.
+        // The sample wallet signs nothing; the server settles the demo request.
         set(0, 'doing')
-        if (!isDemoPayer)
-          await signTransactions([await demoSignatureWire(payer, lifetime!, `TapSettle demo ${fiatDisplay}`)])
         for (let i = 0; i < st.length - 1; i++) set(i, 'done')
         set(st.length - 1, 'doing')
         // Never show a demo success for anything but a TapSettle demo request.
@@ -334,11 +333,13 @@ export function useCheckout(uri: string) {
 
       addReceipt({
         kind: 'paid',
+        owner: payer,
         at: Date.now(),
         cluster,
         demo,
-        fiat: intent?.fiat ?? null,
-        fiatAmount: intent?.fiatAmount ?? null,
+        // A third-party code has no fiat amount: record what it was worth when paid.
+        fiat: intent?.fiat ?? (fx.data ? fiat : null),
+        fiatAmount: intent?.fiatAmount ?? (fx.data ? (tokenAmount * fx.data.prices[asset]).toFixed(2) : null),
         counterparty: intent?.merchant.label ?? externalQ.data?.label ?? shortAddress(target.merchant),
         tokenLabel: isDirect ? formatToken(tokenAmount, asset) : formatToken(quote?.inAmountUi ?? '0', token.symbol),
         signature,

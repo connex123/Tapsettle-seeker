@@ -9,7 +9,7 @@ import { TokenPicker } from '@/features/checkout/token-picker'
 import { useCheckout } from '@/features/checkout/use-checkout'
 import { GUARD_MESSAGES, MODE_ISSUES } from '@/features/pay/guard'
 import { explorerTx, formatSol, formatToken, formatUsd, shortAddress } from '@/lib/format'
-import { connectWallet, walletErrorMessage } from '@/state/wallet'
+import { connectWallet, switchCluster, walletErrorMessage } from '@/state/wallet'
 import { Celebration } from '@/ui/celebrate'
 import {
   Attribution,
@@ -189,13 +189,24 @@ export default function CheckoutScreen() {
               <Row style={{ alignItems: 'flex-start' }}>
                 <IconBubble icon="flask" tone="amber" size={36} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <T variant="label">Demo mode is on</T>
+                  <T variant="label">{c.guard.issues.includes('network_mismatch') ? 'Different network' : 'Demo mode is on'}</T>
                   <T variant="small">{c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}</T>
                 </View>
               </Row>
-              <Button size="md" variant="secondary" icon="settings-outline" onPress={() => router.replace('/profile')}>
-                Open Profile
-              </Button>
+              {c.guard.issues.includes('network_mismatch') && c.req ? (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon="swap-horizontal"
+                  onPress={() => void switchCluster(c.req!.cluster)}
+                >
+                  {`Switch to ${c.req.cluster === 'devnet' ? 'Devnet' : 'Mainnet'}`}
+                </Button>
+              ) : (
+                <Button size="md" variant="secondary" icon="settings-outline" onPress={() => router.replace('/profile')}>
+                  Open Profile
+                </Button>
+              )}
             </Glass>
           ) : c.guard.blocked ? (
             <Banner

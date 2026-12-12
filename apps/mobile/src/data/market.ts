@@ -72,7 +72,19 @@ export function usePortfolio() {
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
-  return { ...q, owner, demo: sample, devnet }
+  // Sample and devnet values need the exchange rate: if it fails, say so instead of loading forever.
+  const fxFailed = (sample || devnet) && fx.isError && !fx.data
+  return {
+    ...q,
+    isError: q.isError || fxFailed,
+    refetch: () => {
+      if (fxFailed) void fx.refetch()
+      return q.refetch()
+    },
+    owner,
+    demo: sample,
+    devnet,
+  }
 }
 
 export function useTokenSafety(mint: string | null) {

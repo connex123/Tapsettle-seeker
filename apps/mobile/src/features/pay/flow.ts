@@ -38,7 +38,7 @@ export async function payDirect(p: {
       options: { commitment: 'confirmed', waitForCommitmentToSendNextTransaction: true },
     },
   ])
-  if (sigs.length !== p.reclaimTxs.length + 1) throw new Error('Wallet did not return every signature')
+  if (sigs.length !== p.reclaimTxs.length + 1) throw new Error('Your wallet didn’t sign every step. Check your wallet’s activity before trying again.')
   const signature = asSig(sigs[sigs.length - 1]!)
   const intent = await p.api.claim(p.intentId, signature)
   return {
@@ -77,7 +77,7 @@ export async function paySwap(p: {
   const results = await p.wallet.transact(requests)
   const reclaimSignatures = p.reclaimTxs.length ? (results[0] ?? []).map(asSig) : []
   const signed = results[results.length - 1]?.[0]
-  if (!signed) throw new Error('Wallet did not sign the swap')
+  if (!signed) throw new Error('Your wallet didn’t sign the swap. Nothing was sent.')
   if (reclaimSignatures.length && p.waitForReclaim) await p.waitForReclaim(reclaimSignatures)
   const res = await p.api.executeQuote({
     intentId: p.intentId,

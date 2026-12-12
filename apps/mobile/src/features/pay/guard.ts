@@ -14,6 +14,8 @@ export type GuardIssue =
   | 'real_request_in_demo'
   /** Demo mode can't pay a non-TapSettle Solana Pay code. */
   | 'external_in_demo'
+  /** The request is on another network than this phone: the wallet would sign for the wrong one. */
+  | 'network_mismatch'
 
 export type GuardResult = {
   /** Block payment entirely. */
@@ -55,10 +57,11 @@ export const GUARD_MESSAGES: Record<GuardIssue, string> = {
     'This is a real payment request, and this phone is in Demo mode. Turn Demo mode off in Profile and connect your wallet to pay it.',
   external_in_demo:
     'Demo mode only pays TapSettle demo requests. Turn Demo mode off in Profile to pay this code with your wallet.',
+  network_mismatch: 'This request is on a different Solana network than TapSettle is set to. Switch networks to pay it.',
 }
 
 /** Issues that mean "wrong mode on this phone", not "suspicious code". */
-export const MODE_ISSUES: GuardIssue[] = ['real_request_in_demo', 'external_in_demo']
+export const MODE_ISSUES: GuardIssue[] = ['real_request_in_demo', 'external_in_demo', 'network_mismatch']
 
 /**
  * The payment request, not the phone, decides demo vs real. A demo request is always paid as a
@@ -76,6 +79,16 @@ export function paymentMode(
 }
 
 /** Fold a mode issue into the QR guard's result. */
-export function withModeIssue(guard: GuardResult, issue: GuardIssue | null): GuardResult {
-  return issue ? { ...guard, blocked: true, issues: [...guard.issues, issue] } : guard
+export function withModeIssue(guard: GuardResult, ...issues: (GuardIssue | null)[]): GuardResult {
+  const add = issues.filter((i): i is GuardIssue => i !== null)
+  return add.length ? { ...guard, blocked: true, issues: [...guard.issues, ...add] } : guard
+}
+
+/**
+ * A real payment is signed for the network this phone is set to. A request on the other network
+ * would be signed with the wrong blockhash and fail in the wallet, so it is blocked up front.
+ * Demo requests never send anything, so they are exempt.
+ */
+export function networkIssue(demo: boolean, requestCluster: string, phoneCluster: string): GuardIssue | null {
+  return !demo && requestCluster !== phoneCluster ? 'network_mismatch' : null
 }

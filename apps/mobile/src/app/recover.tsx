@@ -114,6 +114,7 @@ export default function Recover() {
       }
       addReceipt({
         kind: 'recovered',
+        owner,
         at: Date.now(),
         cluster: settings.cluster,
         demo: sample,
@@ -296,9 +297,15 @@ export default function Recover() {
                   {plan.txCount === 1 ? 'One approval' : `${plan.txCount} steps · one approval`}
                 </Pill>
                 <Pill tone="neutral" icon="receipt-outline">{`Network fee ${formatSol(plan.feeLamports)}`}</Pill>
-                <Pill tone="neutral" icon="pulse" live>
-                  Checked live on Solana
-                </Pill>
+                {sample ? (
+                  <Pill tone="amber" icon="flask">
+                    Sample wallet
+                  </Pill>
+                ) : (
+                  <Pill tone="neutral" icon="pulse" live>
+                    Checked live on Solana
+                  </Pill>
+                )}
               </View>
             </Reveal>
           ) : null}

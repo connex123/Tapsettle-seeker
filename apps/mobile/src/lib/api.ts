@@ -149,6 +149,20 @@ export type QuoteLock = {
   attribution: string
 }
 
+/** One transaction of the wallet, reduced to what changed for it (from the chain, via the backend). */
+export type ActivityItem = {
+  signature: string
+  at: number | null
+  failed: boolean
+  direction: 'in' | 'out' | 'swap' | 'other'
+  solLamports: string
+  solMovedLamports: string
+  feeLamports: string | null
+  tokens: { mint: string; amount: string; decimals: number | null; symbol: string | null }[]
+  counterparty: string | null
+  tapsettle: boolean
+}
+
 export type FxSnapshot = {
   fiat: FiatCode
   fiatPerUsd: number
@@ -200,6 +214,10 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       call<PayableTokens>(
         `/api/wallet/${enc(wallet)}/payable-tokens?targetUsd=${targetUsd.toFixed(2)}&settlementMint=${enc(settlementMint)}`,
       ),
+    activity: (wallet: string, cluster: 'mainnet' | 'devnet') =>
+      call<{ address: string; cluster: string; items: ActivityItem[] }>(
+        `/api/wallet/${enc(wallet)}/activity?cluster=${cluster}`,
+      ),
     /** Whole-wallet view (no bill amount): holdings, PnL and safety buckets. */
     portfolio: (wallet: string, settlementMint: string) =>
       call<PayableTokens>(`/api/wallet/${enc(wallet)}/payable-tokens?settlementMint=${enc(settlementMint)}`),
@@ -245,7 +263,8 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
         `/api/identity/resolve/${enc(handle)}`,
       ),
     reverse: (addr: string) => call<MerchantIdentity>(`/api/identity/reverse/${enc(addr)}`),
-    siwsNonce: () =>
+    /** With an address, the server also returns `message`: the exact sign-in text to sign. */
+    siwsNonce: (address?: string) =>
       call<{
         domain: string
         uri: string
@@ -255,7 +274,8 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
         nonce: string
         issuedAt: string
         expirationTime: string
-      }>('/api/siws/nonce', { method: 'POST' }),
+        message?: string
+      }>('/api/siws/nonce', address ? { body: { address } } : { method: 'POST' }),
     siwsVerify: (body: { address: string; nonce: string; signature: number[]; signedMessage: number[] }) =>
       call<{ address: string; token: string; sgt: SgtStatus; badge: string | null }>('/api/siws/verify', { body }),
     demoSettle: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/demo-settle`, { method: 'POST' }),

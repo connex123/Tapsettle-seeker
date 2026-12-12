@@ -2,7 +2,7 @@ import { address, createSolanaRpc, signature as toSignature } from '@solana/kit'
 
 export type Cluster = 'mainnet' | 'devnet'
 
-export type TokenBalance = { owner: string; mint: string; amount: bigint }
+export type TokenBalance = { owner: string; mint: string; amount: bigint; decimals?: number }
 
 /** The parts of a confirmed transaction the payment verifier needs. */
 export type ParsedTx = {
@@ -13,6 +13,11 @@ export type ParsedTx = {
   signers: string[]
   pre: TokenBalance[]
   post: TokenBalance[]
+  /** Lamports per account (same order as accountKeys), for wallet activity. Optional for fakes. */
+  lamports?: { pre: bigint[]; post: bigint[] }
+  feeLamports?: bigint
+  /** Memo texts, from the program logs. */
+  memos?: string[]
 }
 
 export interface ChainReader {
@@ -21,21 +26,30 @@ export interface ChainReader {
   signaturesForAddress(addr: string, cluster: Cluster, limit?: number): Promise<{ signature: string; failed: boolean; blockTimeMs: number | null }[]>
 }
 
-type RawBalance = { owner?: string; mint: string; uiTokenAmount: { amount: string } }
+type RawBalance = { owner?: string; mint: string; uiTokenAmount: { amount: string; decimals?: number } }
 type RawKey = string | { pubkey: string; signer?: boolean }
 
 export function parseRawTx(sig: string, raw: unknown): ParsedTx | null {
   if (!raw) return null
   const r = raw as {
     blockTime?: number | bigint | null
-    meta?: { err: unknown; preTokenBalances?: RawBalance[]; postTokenBalances?: RawBalance[]; loadedAddresses?: { writable?: string[]; readonly?: string[] } } | null
+    meta?: {
+      err: unknown
+      fee?: number | bigint
+      preBalances?: (number | bigint)[]
+      postBalances?: (number | bigint)[]
+      logMessages?: string[] | null
+      preTokenBalances?: RawBalance[]
+      postTokenBalances?: RawBalance[]
+      loadedAddresses?: { writable?: string[]; readonly?: string[] }
+    } | null
     transaction: { message: { accountKeys: RawKey[] } }
   }
   const keys = r.transaction.message.accountKeys.map((k) => (typeof k === 'string' ? k : k.pubkey))
   const signers = r.transaction.message.accountKeys.filter((k) => typeof k !== 'string' && k.signer).map((k) => (k as { pubkey: string }).pubkey)
   const loaded = [...(r.meta?.loadedAddresses?.writable ?? []), ...(r.meta?.loadedAddresses?.readonly ?? [])]
   const bal = (list: RawBalance[] | undefined) =>
-    (list ?? []).filter((b) => b.owner).map((b) => ({ owner: b.owner!, mint: b.mint, amount: BigInt(b.uiTokenAmount.amount) }))
+    (list ?? []).filter((b) => b.owner).map((b) => ({ owner: b.owner!, mint: b.mint, amount: BigInt(b.uiTokenAmount.amount), decimals: b.uiTokenAmount.decimals }))
   return {
     signature: sig,
     failed: !r.meta || r.meta.err !== null,
@@ -44,6 +58,12 @@ export function parseRawTx(sig: string, raw: unknown): ParsedTx | null {
     signers,
     pre: bal(r.meta?.preTokenBalances),
     post: bal(r.meta?.postTokenBalances),
+    lamports: r.meta?.preBalances && r.meta.postBalances ? { pre: r.meta.preBalances.map(BigInt), post: r.meta.postBalances.map(BigInt) } : undefined,
+    feeLamports: r.meta?.fee === undefined ? undefined : BigInt(r.meta.fee),
+    memos: (r.meta?.logMessages ?? []).flatMap((l) => {
+      const m = /^Program log: Memo \(len \d+\): "(.*)"$/.exec(l)
+      return m ? [m[1]!] : []
+    }),
   }
 }
 

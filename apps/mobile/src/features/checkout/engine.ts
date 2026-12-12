@@ -133,11 +133,11 @@ export async function waitForConfirmed(signatures: string[], cluster: Cluster, t
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const { value } = await rpc.getSignatureStatuses(signatures.map((s) => toSignature(s))).send()
-    if (value.some((v) => v?.err)) throw new Error('A clean-up transaction failed on-chain')
+    if (value.some((v) => v?.err)) throw new Error('A clean-up step failed on Solana. Your payment wasn’t sent.')
     if (value.every((v) => v && (v.confirmationStatus === 'confirmed' || v.confirmationStatus === 'finalized'))) return
     await new Promise((r) => setTimeout(r, 1_000))
   }
-  throw new Error('Clean-up is taking longer than usual. Check Receipts before retrying.')
+  throw new Error('Clean-up is taking longer than usual. Check your wallet’s activity before trying again.')
 }
 
 /** Demo Mode: a real wallet signature over a devnet memo (signed only, never sent, costs nothing). */
