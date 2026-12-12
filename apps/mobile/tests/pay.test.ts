@@ -24,7 +24,7 @@ import { submitSigned, type ChainPort } from '../src/features/pay/submit'
 import { parsePaymentUri, UriError } from '../src/features/pay/uri'
 import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
 import { createApi, type IntentView } from '../src/lib/api'
-import { signatureFrom } from '../src/lib/signed-message'
+import { fromAnyB64, signatureFrom } from '../src/lib/signed-message'
 import { receiptsFor } from '../src/features/receipts/scope'
 import type { Receipt } from '../src/state/receipts'
 import { SKR_MINT, USDC_MINT } from '../src/lib/constants'
@@ -499,5 +499,17 @@ describe('submitting wallet-signed transactions (any-Android wallets)', () => {
     const { chain } = port({ send: async () => Promise.reject(new TypeError('Network request failed')) })
     const sigs = await submitSigned(chain, [wire(9)], { waitBetween: true })
     expect(sigs[0]![0]).toBe(9)
+  })
+})
+
+describe('sign-in result decoding', () => {
+  it('reads both base64 and base64url (the adapter returns the SIWS text base64url-encoded)', () => {
+    const text = 'connex123.github.io wants you to sign in with your Solana account:\n~?>>~'
+    const bytes = new TextEncoder().encode(text)
+    const b64 = btoa(text)
+    const b64url = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    expect(b64url).not.toEqual(b64)
+    expect(fromAnyB64(b64)).toEqual(bytes)
+    expect(fromAnyB64(b64url)).toEqual(bytes)
   })
 })

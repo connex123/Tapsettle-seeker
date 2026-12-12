@@ -266,19 +266,22 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
         `/api/identity/resolve/${enc(handle)}`,
       ),
     reverse: (addr: string) => call<MerchantIdentity>(`/api/identity/reverse/${enc(addr)}`),
-    /** With an address, the server also returns `message`: the exact sign-in text to sign. */
-    siwsNonce: (address?: string) =>
+    /**
+     * With an address, the server also returns `message`: the exact sign-in text to sign. `cluster`
+     * names the network the wallet is authorized for, so wallets don't refuse a mismatched chain.
+     */
+    siwsNonce: (opts: { address?: string; cluster: 'mainnet' | 'devnet' }) =>
       call<{
         domain: string
         uri: string
         statement: string
         version: '1'
-        chainId: 'solana:mainnet'
+        chainId: 'solana:mainnet' | 'solana:devnet'
         nonce: string
         issuedAt: string
         expirationTime: string
         message?: string
-      }>('/api/siws/nonce', address ? { body: { address } } : { method: 'POST' }),
+      }>('/api/siws/nonce', { body: opts }),
     siwsVerify: (body: { address: string; nonce: string; signature: number[]; signedMessage: number[] }) =>
       call<{ address: string; token: string; sgt: SgtStatus; badge: string | null }>('/api/siws/verify', { body }),
     demoSettle: (id: string) => call<IntentView>(`/api/intents/${enc(id)}/demo-settle`, { method: 'POST' }),

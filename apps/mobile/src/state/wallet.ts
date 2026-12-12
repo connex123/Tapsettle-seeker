@@ -3,11 +3,11 @@ import { useStore } from '@nanostores/react'
 import { map } from 'nanostores'
 
 import { submitSigned, type ChainPort } from '@/features/pay/submit'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { rpcFor } from '@/lib/rpc'
 import { signatureFrom } from '@/lib/signed-message'
 
-import { mwaConnect, mwaForget, mwaSaved, mwaTransact } from './mwa'
+import { mwaConnect, mwaForget, mwaSaved, mwaSignIn, mwaTransact } from './mwa'
 import { $settings, setDemo, updateSettings } from './settings'
 
 /**
@@ -250,30 +250,79 @@ export const walletPort = {
  * Prove wallet ownership (SIWS) with a server-issued, single-use nonce; the backend verifies the
  * signature and checks the Seeker Genesis Token.
  *
- * A connected wallet signs the server-built sign-in text with a plain signMessages request. Asking
- * it to re-authorize with a sign-in payload instead is refused by the Seeker wallet when it already
- * holds an authorization (it reads as "declined" without the user doing anything), and the SDK then
- * forgets the connection. With no wallet connected yet, connect first, then sign.
+ * - The Seeker's own wallet signs the server-built sign-in text with a plain signMessages request:
+ *   re-authorizing it with a sign-in payload is refused when it already holds an authorization.
+ * - Every other wallet signs in during the same launch that authorizes it (Mobile Wallet Adapter
+ *   sign-in, with the adapter's signMessages fallback), for whichever account it shares. One wallet
+ *   launch, no second hop, and no "wrong account" dead end.
  */
 export async function verifySeeker() {
-  const address = $wallet.get().address ?? (await connectWallet())
-  if (!address) throw new Error('Connect a wallet first.')
-  const issued = await api.siwsNonce(address)
-  if (!issued.message) throw new Error('The server did not return a sign-in message.')
-  const message = new TextEncoder().encode(issued.message)
-  const [[signed] = []] = await walletPort.transact([
-    { method: 'signMessages', addresses: [address], payloads: [message] },
-  ])
-  if (!signed) throw new Error('Your wallet returned no signature.')
-  const signature = signatureFrom(message, signed)
+  try {
+    return await verifyOnce()
+  } catch (e) {
+    throw friendlyVerifyError(e)
+  }
+}
+
+async function verifyOnce() {
+  const connected = $wallet.get().address
+  // The Seeker's own wallet: sign the server-built text with a plain signMessages request.
+  if (connected && $wallet.get().via === 'seeker') {
+    await ensureConfigured()
+    const issued = await api.siwsNonce({ address: connected, cluster: $settings.get().cluster })
+    if (!issued.message) throw new Error('The server did not return a sign-in message.')
+    const message = new TextEncoder().encode(issued.message)
+    const [[signed] = []] = await walletPort.transact([
+      { method: 'signMessages', addresses: [connected], payloads: [message] },
+    ])
+    return finishVerify(connected, issued.nonce, signatureFrom(message, signed), message)
+  }
+  if (!connected && $wallet.get().seekerWallet === 'certified') {
+    // Not connected on a Seeker: connect with Seeker Connect first, then sign as above.
+    if (!(await connectWallet()) || $wallet.get().via !== 'seeker') throw new Error('Connect your wallet first.')
+    return verifyOnce()
+  }
+  // Any other wallet, connected or not: connect (if needed) and sign in during ONE wallet launch,
+  // for whichever account the wallet shares. Nothing is fetched while the wallet is open.
+  if ($settings.get().demo) {
+    updateSettings({ demo: false, cluster: 'mainnet' })
+    configuring = null
+  }
+  const { message: _unused, ...payload } = await api.siwsNonce({ cluster: $settings.get().cluster })
+  const r = await mwaSignIn(DAPP_IDENTITY, chainNow(), payload)
+  if (r.address !== connected) {
+    $wallet.set({ ...$wallet.get(), address: r.address, via: 'mwa', supportsSignAndSend: true })
+    updateSettings({ walletAutoRestore: true })
+  } else if ($wallet.get().via !== 'mwa') {
+    $wallet.setKey('via', 'mwa')
+  }
+  return finishVerify(r.address, payload.nonce, r.signature, r.signedMessage)
+}
+
+async function finishVerify(address: string, nonce: string, signature: Uint8Array, signedMessage: Uint8Array) {
   const verified = await api.siwsVerify({
     address,
-    nonce: issued.nonce,
+    nonce,
     signature: Array.from(signature),
-    signedMessage: Array.from(message),
+    signedMessage: Array.from(signedMessage),
   })
   updateSettings({ sessionToken: verified.token, verifiedAddress: address })
   return verified
+}
+
+/** Server answers in its own terms; say what happened and what to do. */
+function friendlyVerifyError(e: unknown): unknown {
+  if (!(e instanceof ApiError)) return e
+  switch (e.code) {
+    case 'bad_signature':
+      return new Error('Your wallet’s signature didn’t match the sign-in request. Try Verify again.')
+    case 'bad_nonce':
+      return new Error('The sign-in request expired before it was signed. Try Verify again.')
+    case 'rpc_unavailable':
+      return new Error('Couldn’t reach the Solana network to finish verifying. Try again in a moment.')
+    default:
+      return new Error('TapSettle couldn’t check the signature right now. Try again.')
+  }
 }
 
 /** Seeker Connect rejects with a code; `cancelled` is a normal outcome, never an error. */

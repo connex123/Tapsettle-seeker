@@ -9,3 +9,10 @@ export function signatureFrom(message: Uint8Array, signed: Uint8Array | undefine
     return signed.slice(message.length)
   throw new Error('Your wallet signed a different message. Nothing was verified.')
 }
+
+/** Base64 or base64url bytes (the MWA sign-in fallback hands the message back base64url-encoded). */
+export function fromAnyB64(s: string): Uint8Array {
+  const std = s.replace(/-/g, '+').replace(/_/g, '/')
+  const bin = atob(std + '='.repeat((4 - (std.length % 4)) % 4))
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
+}
