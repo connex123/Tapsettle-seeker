@@ -34,11 +34,19 @@ export async function loadReclaimOptions(p: {
   let verdicts = new Map<string, BurnVerdict>()
   if (held.length && p.cluster === 'mainnet') {
     try {
+      // One verdict per mint, judged on the wallet's TOTAL balance of it. Verdicts depend on the
+      // amount, so asking per account and keying by mint would let a tiny account's "safe" verdict
+      // stand for another account of the same mint that holds real value.
+      const byMint = new Map<string, { uiAmount: number; lamports: bigint }>()
+      for (const a of held) {
+        const m = byMint.get(a.mint) ?? { uiAmount: 0, lamports: 0n }
+        byMint.set(a.mint, { uiAmount: m.uiAmount + Number(a.uiAmount), lamports: m.lamports + a.lamports })
+      }
       const res = await api.burnVerdicts(
-        held.map((a) => ({
-          mint: a.mint,
-          uiAmount: Number(a.uiAmount),
-          recoverableRentUsd: (Number(a.lamports) / 1e9) * p.solUsd,
+        [...byMint].map(([mint, m]) => ({
+          mint,
+          uiAmount: m.uiAmount,
+          recoverableRentUsd: (Number(m.lamports) / 1e9) * p.solUsd,
         })),
       )
       verdicts = new Map(res.map((v) => [v.mint, v]))

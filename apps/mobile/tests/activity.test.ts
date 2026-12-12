@@ -29,14 +29,19 @@ describe('describeActivity', () => {
       tone: 'in',
     })
     expect(describeActivity({ ...base, direction: 'out', tapsettle: true }).title).toBe('Paid 4HQy…Yyqw')
-    expect(describeActivity({ ...base, direction: 'in', tapsettle: true, counterparty: null }).title).toBe('Paid by a customer')
+    expect(describeActivity({ ...base, direction: 'in', tapsettle: true, counterparty: null }).title).toBe(
+      'Paid by a customer',
+    )
     expect(describeActivity({ ...base, direction: 'swap' }).tone).toBe('neutral')
     expect(describeActivity({ ...base, direction: 'other' }).amounts).toEqual(['Network fee only'])
     expect(describeActivity({ ...base, failed: true })).toMatchObject({ title: 'Failed transaction', amounts: [] })
   })
 
   it('names an unknown token by its short mint', () => {
-    const v = describeActivity({ ...base, tokens: [{ mint: 'So11111111111111111111111111111111111111112', amount: '5', decimals: 0, symbol: null }] })
+    const v = describeActivity({
+      ...base,
+      tokens: [{ mint: 'So11111111111111111111111111111111111111112', amount: '5', decimals: 0, symbol: null }],
+    })
     expect(v.amounts).toEqual(['+5 So11…1112'])
   })
 })

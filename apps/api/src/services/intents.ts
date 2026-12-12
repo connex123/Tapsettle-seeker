@@ -27,8 +27,14 @@ export type Intent = {
   expiresAt: number
   /** Price lock for tokenAmountAtomic; `refresh` re-prices after this. */
   quoteExpiresAt: number
-  /** A payment for the previous amount still counts until this time (after a refresh). */
-  previous: { tokenAmountAtomic: bigint; acceptUntil: number } | null
+  /**
+   * Every amount this request has asked for, oldest first (`until` is when it was replaced).
+   * A payer may have read any of them: a payment of a recently quoted amount still counts.
+   */
+  quotes: { tokenAmountAtomic: bigint; from: number; until: number | null }[]
+  /** A payment signature is known but not yet confirmed: the request stays pending until then. */
+  pendingSignature: string | null
+  pendingUntil: number | null
   status: IntentStatus
   signature: string | null
   payer: string | null
@@ -46,6 +52,21 @@ export type VerifyFailure = 'not_found' | 'tx_failed' | 'too_old' | 'missing_ref
 
 /** Clock skew allowance between our clock and validator block times. */
 const SKEW_MS = 60_000
+/** A payment of a replaced amount still counts this long after it was replaced. */
+export const QUOTE_GRACE_MS = 3 * 60_000
+/** How long a submitted payment holds the request as pending while it confirms. */
+export const PENDING_HOLD_MS = 2 * 60_000
+
+/** The smallest amount that counts as paid at `at`: the cheapest quote still in its grace window. */
+export function minimumAccepted(intent: Pick<Intent, 'tokenAmountAtomic' | 'quotes'>, at: number): bigint {
+  let min = intent.tokenAmountAtomic
+  for (const q of intent.quotes) {
+    if (q.until !== null && at > q.until + QUOTE_GRACE_MS) continue
+    if (at < q.from - SKEW_MS) continue
+    if (q.tokenAmountAtomic < min) min = q.tokenAmountAtomic
+  }
+  return min
+}
 
 /**
  * Pure check that a confirmed transaction pays `intent`: it succeeded, landed after the intent
@@ -58,11 +79,9 @@ export function verifyPayment(intent: Intent, tx: ParsedTx | null, opts: { requi
   if (tx.blockTimeMs !== null && tx.blockTimeMs < intent.createdAt - SKEW_MS) return { ok: false, reason: 'too_old' }
   if (opts.requireReference && !tx.accountKeys.includes(intent.reference)) return { ok: false, reason: 'missing_reference' }
   const received = tokenDelta(tx, intent.merchant, intent.settlementMint)
-  const prevOk =
-    intent.previous !== null &&
-    received >= intent.previous.tokenAmountAtomic &&
-    (tx.blockTimeMs ?? Number.POSITIVE_INFINITY) <= intent.previous.acceptUntil
-  if (received < intent.tokenAmountAtomic && !prevOk) return { ok: false, reason: 'underpaid' }
+  // No block time yet: judge against the current amount only.
+  const floor = tx.blockTimeMs === null ? intent.tokenAmountAtomic : minimumAccepted(intent, tx.blockTimeMs)
+  if (received < floor) return { ok: false, reason: 'underpaid' }
   return { ok: true, received, payer: tx.signers[0] ?? null }
 }
 
@@ -99,6 +118,9 @@ export class IntentStore {
   private readonly pollers = new Map<string, Timer>()
   private readonly checked = new Map<string, Set<string>>()
   private readonly usedSignatures = new Set<string>()
+  /** Signatures being verified right now, and for which request: one signature pays one request. */
+  private readonly inFlight = new Map<string, string>()
+  private readonly pendingTimers = new Map<string, Timer>()
   private readonly now: () => number
   private readonly setTimer: (fn: () => void, ms: number) => Timer
   private readonly clearTimer: (t: Timer) => void
@@ -113,7 +135,7 @@ export class IntentStore {
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
   }
 
-  create(input: Omit<Intent, 'id' | 'reference' | 'createdAt' | 'expiresAt' | 'quoteExpiresAt' | 'previous' | 'status' | 'signature' | 'payer' | 'paidAt' | 'lockRequestIds' | 'cancelToken'>): Intent {
+  create(input: Omit<Intent, 'id' | 'reference' | 'createdAt' | 'expiresAt' | 'quoteExpiresAt' | 'quotes' | 'pendingSignature' | 'pendingUntil' | 'status' | 'signature' | 'payer' | 'paidAt' | 'lockRequestIds' | 'cancelToken'>): Intent {
     this.prune()
     const now = this.now()
     const intent: Intent = {
@@ -123,7 +145,9 @@ export class IntentStore {
       createdAt: now,
       expiresAt: now + this.ttlMs,
       quoteExpiresAt: now + this.quoteLockMs,
-      previous: null,
+      quotes: [{ tokenAmountAtomic: input.tokenAmountAtomic, from: now, until: null }],
+      pendingSignature: null,
+      pendingUntil: null,
       status: 'open',
       signature: null,
       payer: null,
@@ -138,16 +162,23 @@ export class IntentStore {
   get(id: string): Intent | null {
     const i = this.intents.get(id)
     if (!i) return null
-    if (i.status === 'open' && this.now() > i.expiresAt) this.transition(i, 'expired')
+    const now = this.now()
+    // A pending hold ends when its time is up: back to open, or expired if the request ran out.
+    if (i.status === 'pending' && i.pendingUntil !== null && now > i.pendingUntil) this.releasePending(i)
+    if (i.status === 'open' && now > i.expiresAt) this.transition(i, 'expired')
     return i
   }
 
-  /** Re-price an open intent; a payment for the old amount is still honoured for 60 s. */
+  /** Re-price an open intent; a payment of a recently quoted amount still counts (QUOTE_GRACE_MS). */
   reprice(intent: Intent, tokenAmountAtomic: bigint) {
     if (intent.status !== 'open') return
     const now = this.now()
     if (tokenAmountAtomic !== intent.tokenAmountAtomic) {
-      intent.previous = { tokenAmountAtomic: intent.tokenAmountAtomic, acceptUntil: now + 60_000 }
+      const last = intent.quotes[intent.quotes.length - 1]
+      if (last) last.until = now
+      intent.quotes.push({ tokenAmountAtomic, from: now, until: null })
+      // Keep only quotes that can still matter.
+      intent.quotes = intent.quotes.filter((q) => q.until === null || now <= q.until + QUOTE_GRACE_MS).slice(-50)
       intent.tokenAmountAtomic = tokenAmountAtomic
     }
     intent.quoteExpiresAt = now + this.quoteLockMs
@@ -171,24 +202,79 @@ export class IntentStore {
   /**
    * Verify `signature` against the intent, retrying while the transaction is not yet visible
    * at `confirmed`. Marks the intent paid on success.
+   *
+   * Once a signature is known, money may already have moved. If it can't be confirmed yet (not
+   * visible, or the RPC is down) the request stays `pending` for PENDING_HOLD_MS and keeps checking
+   * in the background, so nobody can start a second payment for it in the meantime.
    */
   async verifySignature(intent: Intent, signature: string, opts: { requireReference: boolean; attempts?: number; gapMs?: number }): Promise<VerifyResult> {
     if (intent.status === 'paid') {
       return intent.signature === signature ? { ok: true, received: intent.tokenAmountAtomic, payer: intent.payer } : { ok: false, reason: 'already_used' }
     }
-    if (this.usedSignatures.has(signature)) return { ok: false, reason: 'already_used' }
+    // Reserve the signature for this request before any await: one signature pays one request.
+    const holder = this.inFlight.get(signature)
+    if (this.usedSignatures.has(signature) || (holder !== undefined && holder !== intent.id)) return { ok: false, reason: 'already_used' }
+    this.inFlight.set(signature, intent.id)
     const attempts = opts.attempts ?? 6
-    if (intent.status === 'open') this.transition(intent, 'pending')
-    let result: VerifyResult = { ok: false, reason: 'not_found' }
+    this.hold(intent, signature)
     try {
-      result = await this.verifyLoop(intent, signature, opts, attempts)
-    } catch (e) {
-      if (intent.status === 'pending') this.transition(intent, 'open')
-      throw e
+      let result: VerifyResult
+      try {
+        result = await this.verifyLoop(intent, signature, opts, attempts)
+      } catch (e) {
+        this.watchPending(intent, signature, opts.requireReference)
+        throw e
+      }
+      if (result.ok) {
+        if (!this.markPaid(intent, signature, result.payer) && intent.signature !== signature) return { ok: false, reason: 'already_used' }
+      } else if (result.reason === 'not_found') {
+        this.watchPending(intent, signature, opts.requireReference)
+      } else if (intent.status === 'pending' && intent.pendingSignature === signature) {
+        this.releasePending(intent)
+      }
+      return result
+    } finally {
+      if (this.inFlight.get(signature) === intent.id) this.inFlight.delete(signature)
     }
-    if (result.ok) this.markPaid(intent, signature, result.payer)
-    else if (intent.status === 'pending') this.transition(intent, this.now() > intent.expiresAt ? 'expired' : 'open')
-    return result
+  }
+
+  /** Hold the request as pending for this signature. */
+  private hold(intent: Intent, signature: string) {
+    if (intent.status === 'paid') return
+    intent.pendingSignature = signature
+    intent.pendingUntil = this.now() + PENDING_HOLD_MS
+    if (intent.status === 'open' || intent.status === 'expired') this.transition(intent, 'pending')
+    else this.emit(intent)
+  }
+
+  /** End a pending hold: open again, or expired if the request's time ran out meanwhile. */
+  private releasePending(intent: Intent) {
+    const t = this.pendingTimers.get(intent.id)
+    if (t) this.clearTimer(t)
+    this.pendingTimers.delete(intent.id)
+    intent.pendingSignature = null
+    intent.pendingUntil = null
+    if (intent.status === 'pending') this.transition(intent, this.now() > intent.expiresAt ? 'expired' : 'open')
+  }
+
+  /** Keep checking a submitted signature in the background until it confirms or the hold ends. */
+  private watchPending(intent: Intent, signature: string, requireReference: boolean) {
+    if (intent.status === 'paid' || this.pendingTimers.has(intent.id)) return
+    const tick = async () => {
+      this.pendingTimers.delete(intent.id)
+      if (intent.status !== 'pending' || intent.pendingSignature !== signature) return
+      if (intent.pendingUntil !== null && this.now() > intent.pendingUntil) return this.releasePending(intent)
+      try {
+        const tx = await this.opts.chain.getTransaction(signature, intent.cluster)
+        const r = verifyPayment(intent, tx, { requireReference })
+        if (r.ok) return void this.markPaid(intent, signature, r.payer)
+        if (r.reason !== 'not_found') return this.releasePending(intent)
+      } catch (e) {
+        this.opts.logger?.warn(`pending check failed: ${(e as Error).message}`)
+      }
+      this.pendingTimers.set(intent.id, this.setTimer(() => void tick(), this.opts.pollMs ?? 3_000))
+    }
+    this.pendingTimers.set(intent.id, this.setTimer(() => void tick(), this.opts.pollMs ?? 3_000))
   }
 
   private async verifyLoop(intent: Intent, signature: string, opts: { requireReference: boolean; gapMs?: number }, attempts: number): Promise<VerifyResult> {
@@ -226,13 +312,20 @@ export class IntentStore {
     return true
   }
 
-  private markPaid(intent: Intent, signature: string, payer: string | null) {
-    if (this.usedSignatures.has(signature) || intent.status === 'paid') return
+  /** Returns false when nothing changed (the signature was already used, or the request was paid). */
+  private markPaid(intent: Intent, signature: string, payer: string | null): boolean {
+    if (this.usedSignatures.has(signature) || intent.status === 'paid') return false
     this.usedSignatures.add(signature)
+    const t = this.pendingTimers.get(intent.id)
+    if (t) this.clearTimer(t)
+    this.pendingTimers.delete(intent.id)
+    intent.pendingSignature = null
+    intent.pendingUntil = null
     intent.signature = signature
     intent.payer = payer
     intent.paidAt = this.now()
     this.transition(intent, 'paid')
+    return true
   }
 
   private transition(intent: Intent, status: IntentStatus) {
@@ -306,10 +399,14 @@ export class IntentStore {
     }
   }
 
-  /** Caps open intents per merchant by expiring the oldest. */
+  /**
+   * Caps open intents per merchant by expiring the oldest. Creating a request needs no sign-in, so
+   * a charge a merchant screen is showing right now (it has listeners) is never the one expired:
+   * flooding a merchant's address can't cancel the charge their customer is about to pay.
+   */
   enforceMerchantCap(merchant: string) {
     const max = this.opts.maxOpenPerMerchant ?? 20
-    const open = [...this.intents.values()].filter((i) => i.merchant === merchant && i.status === 'open')
+    const open = [...this.intents.values()].filter((i) => i.merchant === merchant && i.status === 'open' && !this.listeners.has(i.id))
     for (const i of open.slice(0, Math.max(0, open.length - max + 1))) this.transition(i, 'expired')
   }
 
@@ -320,5 +417,7 @@ export class IntentStore {
   shutdown() {
     for (const t of this.pollers.values()) this.clearTimer(t)
     this.pollers.clear()
+    for (const t of this.pendingTimers.values()) this.clearTimer(t)
+    this.pendingTimers.clear()
   }
 }

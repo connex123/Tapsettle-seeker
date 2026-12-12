@@ -4,11 +4,13 @@ import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Linking, Share, Text, View } from 'react-native'
 
+import { useMoney } from '@/data/hooks'
 import { describeActivity } from '@/features/receipts/activity'
 import { api, type ActivityItem } from '@/lib/api'
 import type { FiatCode } from '@/lib/constants'
-import { dayLabel, explorerTx, formatFiat, formatSol, formatUsd, shortAddress, timeLabel } from '@/lib/format'
-import { receiptsFor, useReceipts, type Receipt } from '@/state/receipts'
+import { dayLabel, explorerTx, formatFiat, formatSol, shortAddress, timeLabel } from '@/lib/format'
+import { receiptsFor } from '@/features/receipts/scope'
+import { useReceipts, type Receipt } from '@/state/receipts'
 import { useSettings } from '@/state/settings'
 import { useWallet } from '@/state/wallet'
 import { EmptyReceipts, Sparkline } from '@/ui/illustrations'
@@ -58,6 +60,7 @@ function receiptText(r: Receipt, title: string, amount: string) {
 }
 
 function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
+  const money = useMoney()
   const recovered = BigInt(r.recoveredLamports || '0')
   const k = KIND[r.kind]
   const amount =
@@ -103,10 +106,7 @@ function ReceiptRow({ r, i }: { r: Receipt; i: number }) {
                 <Pill tone="teal" icon="layers">{`+${formatSol(recovered)} recovered`}</Pill>
               ) : null}
               {r.profitUsedUsd ? (
-                <Pill
-                  tone="profit"
-                  icon="trending-up"
-                >{`+${formatUsd(r.profitUsedUsd)} profit on ${r.profitToken}`}</Pill>
+                <Pill tone="profit" icon="trending-up">{`+${money(r.profitUsedUsd)} profit on ${r.profitToken}`}</Pill>
               ) : null}
               {r.demo ? <Pill tone="amber">Demo</Pill> : null}
               {r.signature ? (
@@ -206,6 +206,7 @@ function byDay<T>(list: T[], at: (x: T) => number | null) {
 
 export default function Receipts() {
   const all = useReceipts()
+  const money = useMoney()
   const settings = useSettings()
   const wallet = useWallet()
   const sample = settings.demo && !wallet.address
@@ -315,7 +316,7 @@ export default function Receipts() {
                 <Stat dark label="Paid" value="—" lines={paid} />
                 <Stat dark label="Received" value="—" lines={received} />
                 <Stat dark label="Recovered" value={recovered > 0n ? formatSol(recovered) : '—'} />
-                <Stat dark label="Profit spent" value={profit > 0 ? formatUsd(profit) : '—'} />
+                <Stat dark label="Profit spent" value={profit > 0 ? money(profit) : '—'} />
               </View>
             </InkCard>
           </Reveal>
@@ -348,9 +349,7 @@ export default function Receipts() {
                 <View style={{ gap: 0 }}>
                   {list.map((r, i) => (
                     <View key={r.id}>
-                      {i > 0 ? (
-                        <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 52 }} />
-                      ) : null}
+                      {i > 0 ? <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 52 }} /> : null}
                       <ReceiptRow r={r} i={i} />
                     </View>
                   ))}

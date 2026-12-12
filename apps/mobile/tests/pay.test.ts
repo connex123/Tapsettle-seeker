@@ -12,10 +12,13 @@ import { describe, expect, it } from 'vitest'
 
 import { buildDirectTransfer } from '../src/features/pay/direct'
 import { payDirect, paySwap, type WalletPort } from '../src/features/pay/flow'
-import { checkAgainstIntent, paymentMode, withModeIssue } from '../src/features/pay/guard'
+import { checkAgainstIntent, networkIssue, paymentMode, withModeIssue } from '../src/features/pay/guard'
 import { parsePaymentUri, UriError } from '../src/features/pay/uri'
 import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
 import { createApi, type IntentView } from '../src/lib/api'
+import { signatureFrom } from '../src/lib/signed-message'
+import { receiptsFor } from '../src/features/receipts/scope'
+import type { Receipt } from '../src/state/receipts'
 import { SKR_MINT, USDC_MINT } from '../src/lib/constants'
 
 const addr = () => getAddressDecoder().decode(randomBytes(32))
@@ -300,5 +303,93 @@ describe('payment mode: the request, not the phone, decides demo vs real', () =>
       external: true,
     })
     expect(paymentMode(false, null, true)).toEqual({ demo: false, issue: null })
+  })
+})
+
+describe('money-safety guards', () => {
+  it('a payment request on the other network is blocked before anything is signed (demo exempt)', () => {
+    expect(networkIssue(false, 'mainnet', 'devnet')).toBe('network_mismatch')
+    expect(networkIssue(false, 'devnet', 'devnet')).toBeNull()
+    expect(networkIssue(true, 'devnet', 'mainnet')).toBeNull()
+    const g = withModeIssue({ blocked: false, issues: [], external: false }, null, 'network_mismatch')
+    expect(g).toEqual({ blocked: true, issues: ['network_mismatch'], external: false })
+  })
+
+  it('a request that is confirming a payment is blocked, so nobody pays twice', () => {
+    const req = parsePaymentUri(URI)
+    expect(checkAgainstIntent(req, intent({ status: 'pending' })).issues).toEqual(['request_confirming'])
+  })
+
+  it('reads the signature from a signed message, and refuses one for different bytes', () => {
+    const msg = new TextEncoder().encode('hello')
+    const sig = new Uint8Array(64).fill(7)
+    expect(signatureFrom(msg, new Uint8Array([...msg, ...sig]))).toEqual(sig)
+    expect(signatureFrom(msg, sig)).toEqual(sig)
+    expect(() => signatureFrom(msg, new Uint8Array([...new TextEncoder().encode('hellO'), ...sig]))).toThrow(
+      /different message/,
+    )
+    expect(() => signatureFrom(msg, undefined)).toThrow()
+  })
+
+  it('direct: once the payment is sent, a failed claim never throws (no retry, no double payment)', async () => {
+    const wallet: WalletPort = { transact: async () => [[new Uint8Array(64).fill(3)]] }
+    const offline = createApi('https://api.test', (async () => {
+      throw new Error('network down')
+    }) as unknown as typeof fetch)
+    const out = await payDirect({
+      api: offline,
+      wallet,
+      intentId: 'abc',
+      reclaimTxs: [],
+      paymentTx: new Uint8Array([2]),
+    })
+    expect(out).toMatchObject({ confirming: true, status: 'pending' })
+    expect(out.problem).toMatch(/Don’t pay again/)
+    const refused = createApi(
+      'https://api.test',
+      (async () =>
+        new Response(
+          JSON.stringify({ error: { code: 'underpaid', message: 'That transaction did not pay the full amount' } }),
+          {
+            status: 422,
+          },
+        )) as unknown as typeof fetch,
+    )
+    const r = await payDirect({ api: refused, wallet, intentId: 'abc', reclaimTxs: [], paymentTx: new Uint8Array([2]) })
+    expect(r.problem).toMatch(/didn’t settle this request/)
+  })
+})
+
+describe('receipts per wallet', () => {
+  const r = (p: Partial<Receipt>): Receipt => ({
+    id: Math.random().toString(),
+    kind: 'paid',
+    at: 1,
+    cluster: 'mainnet',
+    demo: false,
+    owner: PAYER,
+    fiat: null,
+    fiatAmount: null,
+    counterparty: null,
+    tokenLabel: null,
+    signature: null,
+    recoveredLamports: '0',
+    profitUsedUsd: null,
+    profitToken: null,
+    ...p,
+  })
+  const list = [
+    r({ demo: true, cluster: 'devnet', owner: null }),
+    r({}),
+    r({ owner: MERCHANT }),
+    r({ cluster: 'devnet' }),
+    r({ owner: undefined }),
+  ]
+
+  it('Demo mode shows only demo receipts; a wallet only its own on the current network; nothing when disconnected', () => {
+    expect(receiptsFor(list, { sample: true, address: null, cluster: 'devnet' })).toEqual([list[0]])
+    expect(receiptsFor(list, { sample: false, address: PAYER, cluster: 'mainnet' })).toEqual([list[1]])
+    expect(receiptsFor(list, { sample: false, address: PAYER, cluster: 'devnet' })).toEqual([list[3]])
+    expect(receiptsFor(list, { sample: false, address: null, cluster: 'mainnet' })).toEqual([])
   })
 })

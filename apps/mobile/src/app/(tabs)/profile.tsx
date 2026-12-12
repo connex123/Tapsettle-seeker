@@ -106,7 +106,9 @@ function CopyAddress({ address }: { address: string }) {
 export default function Profile() {
   const settings = useSettings()
   const wallet = useWallet()
-  const [message, setMessage] = useState<{ tone: 'red' | 'profit' | 'amber'; text: string; connect?: boolean } | null>(null)
+  const [message, setMessage] = useState<{ tone: 'red' | 'profit' | 'amber'; text: string; connect?: boolean } | null>(
+    null,
+  )
   const [verifying, setVerifying] = useState(false)
 
   const identity = useQuery({

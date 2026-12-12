@@ -25,9 +25,17 @@ export function describeActivity(a: ActivityItem): ActivityView {
   const who = a.counterparty ? shortAddress(a.counterparty) : null
   switch (a.direction) {
     case 'in':
-      return { title: a.tapsettle ? `Paid by ${who ?? 'a customer'}` : `Received${who ? ` from ${who}` : ''}`, amounts, tone: 'in' }
+      return {
+        title: a.tapsettle ? `Paid by ${who ?? 'a customer'}` : `Received${who ? ` from ${who}` : ''}`,
+        amounts,
+        tone: 'in',
+      }
     case 'out':
-      return { title: a.tapsettle ? `Paid ${who ?? 'a merchant'}` : `Sent${who ? ` to ${who}` : ''}`, amounts, tone: 'out' }
+      return {
+        title: a.tapsettle ? `Paid ${who ?? 'a merchant'}` : `Sent${who ? ` to ${who}` : ''}`,
+        amounts,
+        tone: 'out',
+      }
     case 'swap':
       return { title: 'Swap', amounts, tone: 'neutral' }
     default:

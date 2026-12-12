@@ -38,6 +38,8 @@ export type PayResult = {
   confirming: boolean
   recoveredLamports: bigint
   profitUsedUsd: number | null
+  /** Sent, but not confirmed as settling the request: say so plainly, never offer to pay again. */
+  problem: string | null
 }
 
 const ERROR_COPY: Record<string, string> = {
@@ -50,6 +52,9 @@ const ERROR_COPY: Record<string, string> = {
   unsupported_token: 'This token isn’t indexed, so it can’t be priced safely.',
   swap_busy: 'Swaps are busy — try again in a few seconds.',
   not_open: 'This payment request is no longer open.',
+  amount_changed: 'The merchant’s amount was updated. Check it and slide to pay again.',
+  quote_changed: 'The swap got more expensive while you were paying. Check the new amount and slide again.',
+  confirming: 'A payment for this request is already confirming. Wait for it before paying again.',
   offline: 'Can’t reach TapSettle. Check your connection.',
 }
 
@@ -81,6 +86,8 @@ export function useCheckout(uri: string) {
       api
         .intent(req!.tapsettle!.intentId)
         .catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
+    // The merchant re-prices every ~30 s: keep the amount the payer sees current.
+    refetchInterval: (q) => (q.state.data?.status === 'open' ? 15_000 : false),
   })
   const externalQ = useQuery({
     queryKey: ['reverse', req?.recipient],
@@ -265,6 +272,8 @@ export function useCheckout(uri: string) {
     try {
       let signature: string | null = null
       let confirming = false
+      let problem: string | null = null
+      let usedQuote = quote
       // The sample wallet signs nothing, so a demo with it never needs the network's blockhash.
       const lifetime = demo ? null : await latestLifetime(cluster)
       const recovered = plan?.netLamports && reclaim.length ? plan.netLamports : 0n
@@ -279,8 +288,21 @@ export function useCheckout(uri: string) {
         await api.demoSettle(intent.intentId)
         set(st.length - 1, 'done')
       } else if (isDirect) {
+        let payTarget = target
+        if (target.intentId) {
+          // Re-read the request right before signing: it may have been paid, cancelled or re-priced.
+          const fresh = await api.intent(target.intentId)
+          queryClient.setQueryData(['intent', target.intentId], fresh)
+          if (fresh.status === 'pending') throw new ApiError(409, 'confirming', ERROR_COPY.confirming!)
+          if (fresh.status !== 'open') throw new ApiError(409, 'not_open', ERROR_COPY.not_open!)
+          const now = BigInt(fresh.tokenAmountAtomic)
+          // Small re-pricing (the fiat amount is fixed): pay the current amount. A bigger jump: re-confirm.
+          if (now * 1000n > target.amountAtomic * 1005n)
+            throw new ApiError(409, 'amount_changed', ERROR_COPY.amount_changed!)
+          payTarget = { ...target, amountAtomic: now }
+        }
         const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime!) : []
-        const paymentTx = await directTransferWire({ payer, target, lifetime: lifetime! })
+        const paymentTx = await directTransferWire({ payer, target: payTarget, lifetime: lifetime! })
         set(0, 'doing')
         if (!target.intentId) {
           // Third-party Solana Pay code: no TapSettle request to verify against.
@@ -305,11 +327,18 @@ export function useCheckout(uri: string) {
           set(st.length - 1, out.confirming ? 'doing' : 'done')
           signature = out.signature
           confirming = out.confirming
+          problem = out.problem
         }
       } else {
         let q = quote!
-        if (q.lockExpiresAt < Date.now() + 3_000)
+        if (q.lockExpiresAt < Date.now() + 3_000) {
           q = await api.lockQuote({ intentId: intent!.intentId, inputMint: token.mint, taker: payer })
+          queryClient.setQueryData(['quote', intent?.intentId, token.mint, payer, demo], q)
+          // Never sign more than the payer saw (beyond a hair of slippage): show the new quote first.
+          if (BigInt(q.inAmount) * 1000n > BigInt(quote!.inAmount) * 1005n)
+            throw new ApiError(409, 'quote_changed', ERROR_COPY.quote_changed!)
+        }
+        usedQuote = q
         const wires = reclaim.length ? reclaimWires(reclaim, payer, lifetime!) : []
         set(0, 'doing')
         const out = await paySwap({
@@ -329,6 +358,7 @@ export function useCheckout(uri: string) {
         set(st.length - 1, out.confirming ? 'doing' : 'done')
         signature = out.signature
         confirming = out.confirming
+        problem = out.problem
       }
 
       addReceipt({
@@ -341,7 +371,9 @@ export function useCheckout(uri: string) {
         fiat: intent?.fiat ?? (fx.data ? fiat : null),
         fiatAmount: intent?.fiatAmount ?? (fx.data ? (tokenAmount * fx.data.prices[asset]).toFixed(2) : null),
         counterparty: intent?.merchant.label ?? externalQ.data?.label ?? shortAddress(target.merchant),
-        tokenLabel: isDirect ? formatToken(tokenAmount, asset) : formatToken(quote?.inAmountUi ?? '0', token.symbol),
+        tokenLabel: isDirect
+          ? formatToken(tokenAmount, asset)
+          : formatToken(usedQuote?.inAmountUi ?? '0', token.symbol),
         signature,
         recoveredLamports: recovered.toString(),
         profitUsedUsd,
@@ -356,7 +388,7 @@ export function useCheckout(uri: string) {
           d ? { ...d, options: d.options.filter((o) => !reclaim.some((r) => r.id === o.id)) } : d,
         )
       }
-      setResult({ signature, confirming, recoveredLamports: recovered, profitUsedUsd })
+      setResult({ signature, confirming, recoveredLamports: recovered, profitUsedUsd, problem })
     } catch (e) {
       const idx = st.findIndex((x) => x.state === 'doing')
       if (idx >= 0) set(idx, 'error')
@@ -364,6 +396,8 @@ export function useCheckout(uri: string) {
       setPayError(m)
       if (!m) setSteps([]) // cancelled: back to the checkout
       if (e instanceof ApiError && e.code === 'price_moved') void quoteQ.refetch()
+      if (e instanceof ApiError && (e.code === 'amount_changed' || e.code === 'not_open' || e.code === 'confirming'))
+        void intentQ.refetch()
     } finally {
       setPaying(false)
     }

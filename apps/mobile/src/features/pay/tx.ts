@@ -56,8 +56,10 @@ export function inspectJupiterTransaction(
   const bytes = fromBase64(base64)
   const tx = getTransactionDecoder().decode(bytes)
   const signers = Object.keys(tx.signatures)
-  if (!signers.includes(taker)) throw new Error('This swap isn’t for your wallet, so TapSettle stopped it. Nothing was sent.')
-  if (signers.length > 2) throw new Error('This swap asks for unexpected signers, so TapSettle stopped it. Nothing was sent.')
+  if (!signers.includes(taker))
+    throw new Error('This swap isn’t for your wallet, so TapSettle stopped it. Nothing was sent.')
+  if (signers.length > 2)
+    throw new Error('This swap asks for unexpected signers, so TapSettle stopped it. Nothing was sent.')
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes)
   return { bytes, signers, feePayer: message.staticAccounts[0]! }
 }
