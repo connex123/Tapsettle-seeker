@@ -12,7 +12,6 @@ import { TokenSheet } from '@/features/wallet/token-sheet'
 import type { MarketAsset, PayableToken } from '@/lib/api'
 import { WSOL_MINT } from '@/lib/constants'
 import { formatCompactUsd, formatPct, formatPrice, formatToken } from '@/lib/format'
-import { useSettings } from '@/state/settings'
 import { enterDemo, useWallet } from '@/state/wallet'
 import { Sparkline } from '@/ui/illustrations'
 import {
@@ -149,7 +148,6 @@ export default function Wallet() {
   const markets = useMarkets()
   const portfolio = usePortfolio()
   const wallet = useWallet()
-  const settings = useSettings()
   const [selected, setSelected] = useState<MarketAsset['key']>('SOL')
   const [sheet, setSheet] = useState<PayableToken | null>(null)
   const [showShielded, setShowShielded] = useState(false)
@@ -157,9 +155,10 @@ export default function Wallet() {
   const summary = useMemo(() => (portfolio.data ? summarize(portfolio.data) : null), [portfolio.data])
   const streamMints = useMemo(() => {
     const m = (markets.data?.assets ?? []).map((a) => a.mint)
-    for (const t of summary?.tokens ?? []) if (!portfolio.demo) m.push(tickMint(t.mint))
+    if (!portfolio.demo && !portfolio.devnet) for (const t of summary?.tokens ?? []) m.push(tickMint(t.mint))
     return [...new Set(m)].slice(0, 25)
-  }, [markets.data, summary, portfolio.demo])
+  }, [markets.data, summary, portfolio.demo, portfolio.devnet])
+  const streamed = !portfolio.demo && !portfolio.devnet
   const { ticks, live } = useLivePrices(streamMints, focused)
   const assets = useMemo(() => withLivePrices(markets.data?.assets ?? [], ticks), [markets.data, ticks])
   const hero = assets.find((a) => a.key === selected) ?? assets[0]
@@ -168,9 +167,9 @@ export default function Wallet() {
     if (!summary) return 0
     return summary.tokens.reduce((s, t) => {
       const px = ticks[tickMint(t.mint)]?.usd
-      return s + (px && !portfolio.demo ? t.balance * px : t.valueUsd)
+      return s + (px && streamed ? t.balance * px : t.valueUsd)
     }, 0)
-  }, [summary, ticks, portfolio.demo])
+  }, [summary, ticks, streamed])
   const counted = useCountUp(liveTotal, 900)
   const money = useMoney()
   const cardW = Math.min(150, (width - 40 - space.sm * 2) / 2.6)
@@ -244,8 +243,8 @@ export default function Wallet() {
           right={
             portfolio.demo ? (
               <Pill tone="amber">Demo wallet</Pill>
-            ) : settings.cluster === 'devnet' && wallet.address ? (
-              <Pill>Mainnet holdings</Pill>
+            ) : portfolio.devnet && wallet.address ? (
+              <Pill>Devnet test funds</Pill>
             ) : undefined
           }
         >
@@ -364,7 +363,7 @@ export default function Wallet() {
                   {i > 0 ? <View style={{ height: 1, backgroundColor: colors.hairline, marginLeft: 52 }} /> : null}
                   <TokenRow
                     t={t}
-                    live={portfolio.demo ? undefined : ticks[tickMint(t.mint)]?.usd}
+                    live={streamed ? ticks[tickMint(t.mint)]?.usd : undefined}
                     onPress={() => setSheet(t)}
                   />
                 </Enter>

@@ -8,6 +8,7 @@ import { formatUsd } from '@/lib/format'
 import { Pill, Row, SectionLabel, T, TokenAvatar } from '@/ui/kit'
 import { PressableScale, Enter } from '@/ui/motion'
 import { colors, fonts, radius, space } from '@/ui/theme'
+import { NO_SWAP_ON_DEVNET } from '@/data/devnet-holdings'
 
 const BLOCK_COPY: Record<NonNullable<PayableToken['blockReason']>, string> = {
   impostor: 'Fake copy of a known token',
@@ -62,7 +63,7 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
               {t.isSettlementAsset ? <Pill tone="blue">No swap</Pill> : null}
             </Row>
             <T variant="small" numberOfLines={1}>
-              {disabled ? 'Not enough for this bill' : t.headline}
+              {disabled ? (t.headline === NO_SWAP_ON_DEVNET ? t.headline : 'Not enough for this bill') : t.headline}
             </T>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}>
