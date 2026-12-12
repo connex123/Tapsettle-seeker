@@ -15,7 +15,7 @@ import { DEMO_MERCHANT } from '@/demo/fixtures'
 import { sampleBill } from '@/features/showcase/showcase'
 import { api } from '@/lib/api'
 import { $settings, updateSettings } from '@/state/settings'
-import { enterDemo } from '@/state/wallet'
+import { connectWallet, enterDemo, useWallet, walletErrorMessage } from '@/state/wallet'
 import { Aurora } from '@/ui/aurora'
 import { feel } from '@/ui/feedback'
 import { CoverIllustration, CurrencyIllustration, ProfitIllustration } from '@/ui/illustrations'
@@ -101,6 +101,7 @@ export default function Onboarding() {
   const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const wallet = useWallet()
 
   const onScroll = useAnimatedScrollHandler((e) => {
     x.value = e.contentOffset.x
@@ -109,6 +110,18 @@ export default function Onboarding() {
   const finish = () => {
     updateSettings({ onboarded: true })
     router.replace('/pay')
+  }
+
+  /** Connect the real wallet here, so "Use my wallet" means it. Cancelling stays on this screen. */
+  const connectMine = async () => {
+    if (wallet.address) return finish()
+    setError(null)
+    try {
+      if (await connectWallet()) finish()
+    } catch (e) {
+      const m = walletErrorMessage(e)
+      if (m) setError(m)
+    }
   }
 
   /** Demo Mode + devnet, then straight into a pre-filled sample bill. */
@@ -185,15 +198,17 @@ export default function Onboarding() {
               <Dot key={i} i={i} x={x} width={width} />
             ))}
           </Row>
-          {error ? <Banner tone="red" icon="alert-circle" title="Demo unavailable" body={error} /> : null}
+          {error ? <Banner tone="red" icon="alert-circle" title="Something went wrong" body={error} /> : null}
           <Button icon="sparkles" loading={busy} onPress={tryDemo}>
             Try the demo
           </Button>
-          <Button variant="secondary" icon="wallet-outline" onPress={finish}>
-            Use my wallet
+          <Button variant="secondary" icon="wallet-outline" loading={wallet.busy} onPress={() => void connectMine()}>
+            {wallet.address ? 'Continue with my wallet' : 'Use my wallet'}
           </Button>
           <T variant="small" center>
-            The demo uses a sample wallet on devnet. SOL and SKR prices are live; no real funds move.
+            {wallet.address
+              ? 'The demo uses a sample wallet on devnet, and starting it disconnects your wallet.'
+              : 'The demo uses a sample wallet on devnet. SOL and SKR prices are live; no real funds move.'}
           </T>
         </Enter>
       </View>

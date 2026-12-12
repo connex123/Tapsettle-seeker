@@ -34,11 +34,19 @@ export async function loadReclaimOptions(p: {
   let verdicts = new Map<string, BurnVerdict>()
   if (held.length && p.cluster === 'mainnet') {
     try {
+      // One verdict per mint, judged on the wallet's TOTAL balance of it. Verdicts depend on the
+      // amount, so asking per account and keying by mint would let a tiny account's "safe" verdict
+      // stand for another account of the same mint that holds real value.
+      const byMint = new Map<string, { uiAmount: number; lamports: bigint }>()
+      for (const a of held) {
+        const m = byMint.get(a.mint) ?? { uiAmount: 0, lamports: 0n }
+        byMint.set(a.mint, { uiAmount: m.uiAmount + Number(a.uiAmount), lamports: m.lamports + a.lamports })
+      }
       const res = await api.burnVerdicts(
-        held.map((a) => ({
-          mint: a.mint,
-          uiAmount: Number(a.uiAmount),
-          recoverableRentUsd: (Number(a.lamports) / 1e9) * p.solUsd,
+        [...byMint].map(([mint, m]) => ({
+          mint,
+          uiAmount: m.uiAmount,
+          recoverableRentUsd: (Number(m.lamports) / 1e9) * p.solUsd,
         })),
       )
       verdicts = new Map(res.map((v) => [v.mint, v]))
@@ -133,11 +141,11 @@ export async function waitForConfirmed(signatures: string[], cluster: Cluster, t
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const { value } = await rpc.getSignatureStatuses(signatures.map((s) => toSignature(s))).send()
-    if (value.some((v) => v?.err)) throw new Error('A clean-up transaction failed on-chain')
+    if (value.some((v) => v?.err)) throw new Error('A clean-up step failed on Solana. Your payment wasn’t sent.')
     if (value.every((v) => v && (v.confirmationStatus === 'confirmed' || v.confirmationStatus === 'finalized'))) return
     await new Promise((r) => setTimeout(r, 1_000))
   }
-  throw new Error('Clean-up is taking longer than usual. Check Receipts before retrying.')
+  throw new Error('Clean-up is taking longer than usual. Check your wallet’s activity before trying again.')
 }
 
 /** Demo Mode: a real wallet signature over a devnet memo (signed only, never sent, costs nothing). */

@@ -54,7 +54,7 @@ function Status({ status, connected }: { status: IntentView['status']; connected
             ? `Payment detected — confirming${dots}`
             : connected
               ? `Waiting for payment${dots}`
-              : 'Reconnecting to live status…'}
+              : 'Connecting to live status…'}
         </Text>
       </Row>
     </Enter>
@@ -134,6 +134,7 @@ export function ChargeView({
     void notify(`Paid ✓ ${intent.fiatDisplay}`, `${formatToken(intent.tokenAmount, intent.settlementAsset)} received`)
     addReceipt({
       kind: 'received',
+      owner: intent.merchant.address,
       at: intent.paidAt ?? Date.now(),
       cluster: intent.cluster,
       demo: !!intent.demo,
@@ -240,7 +241,7 @@ export function ChargeView({
             {expired ? null : lost ? (
               <View style={{ alignItems: 'center', gap: space.sm }}>
                 <T variant="small" center>
-                  Lost contact with this charge. It may have expired on the server.
+                  This charge is no longer available. Start a new one to keep getting paid.
                 </T>
                 <Button size="md" variant="secondary" icon="add" onPress={onDone}>
                   New charge

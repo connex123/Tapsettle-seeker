@@ -9,11 +9,15 @@ export type GuardIssue =
   | 'amount_mismatch'
   | 'reference_mismatch'
   | 'request_not_open'
+  /** A payment for this request was sent and is confirming: paying again would pay twice. */
+  | 'request_confirming'
   | 'request_expired'
   /** This phone is in Demo mode but the request is real: a demo can't pay it. */
   | 'real_request_in_demo'
   /** Demo mode can't pay a non-TapSettle Solana Pay code. */
   | 'external_in_demo'
+  /** The request is on another network than this phone: the wallet would sign for the wrong one. */
+  | 'network_mismatch'
 
 export type GuardResult = {
   /** Block payment entirely. */
@@ -39,6 +43,7 @@ export function checkAgainstIntent(req: PaymentRequest, intent: IntentView | nul
   if (req.amountAtomic > (BigInt(intent.tokenAmountAtomic) * 102n) / 100n) issues.push('amount_mismatch')
   if (!req.references.includes(intent.reference)) issues.push('reference_mismatch')
   if (intent.status === 'expired' || now > intent.expiresAt) issues.push('request_expired')
+  else if (intent.status === 'pending') issues.push('request_confirming')
   else if (intent.status !== 'open') issues.push('request_not_open')
   return { blocked: issues.length > 0, issues, external: false }
 }
@@ -51,14 +56,18 @@ export const GUARD_MESSAGES: Record<GuardIssue, string> = {
   reference_mismatch: 'This code doesn’t match the merchant’s request.',
   request_not_open: 'This payment request is already paid or no longer valid. Ask the merchant for a new code.',
   request_expired: 'This payment request expired. Ask the merchant for a new code.',
+  request_confirming:
+    'A payment for this request was just sent and is confirming. Don’t pay again: the merchant’s screen updates when it lands.',
   real_request_in_demo:
     'This is a real payment request, and this phone is in Demo mode. Turn Demo mode off in Profile and connect your wallet to pay it.',
   external_in_demo:
     'Demo mode only pays TapSettle demo requests. Turn Demo mode off in Profile to pay this code with your wallet.',
+  network_mismatch:
+    'This request is on a different Solana network than TapSettle is set to. Switch networks to pay it.',
 }
 
 /** Issues that mean "wrong mode on this phone", not "suspicious code". */
-export const MODE_ISSUES: GuardIssue[] = ['real_request_in_demo', 'external_in_demo']
+export const MODE_ISSUES: GuardIssue[] = ['real_request_in_demo', 'external_in_demo', 'network_mismatch']
 
 /**
  * The payment request, not the phone, decides demo vs real. A demo request is always paid as a
@@ -76,6 +85,16 @@ export function paymentMode(
 }
 
 /** Fold a mode issue into the QR guard's result. */
-export function withModeIssue(guard: GuardResult, issue: GuardIssue | null): GuardResult {
-  return issue ? { ...guard, blocked: true, issues: [...guard.issues, issue] } : guard
+export function withModeIssue(guard: GuardResult, ...issues: (GuardIssue | null)[]): GuardResult {
+  const add = issues.filter((i): i is GuardIssue => i !== null)
+  return add.length ? { ...guard, blocked: true, issues: [...guard.issues, ...add] } : guard
+}
+
+/**
+ * A real payment is signed for the network this phone is set to. A request on the other network
+ * would be signed with the wrong blockhash and fail in the wallet, so it is blocked up front.
+ * Demo requests never send anything, so they are exempt.
+ */
+export function networkIssue(demo: boolean, requestCluster: string, phoneCluster: string): GuardIssue | null {
+  return !demo && requestCluster !== phoneCluster ? 'network_mismatch' : null
 }

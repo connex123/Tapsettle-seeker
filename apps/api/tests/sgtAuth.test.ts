@@ -158,6 +158,35 @@ describe('identity + SIWS routes', () => {
     expect(again.status).toBe(401)
   })
 
+  it('connected-wallet flow: nonce with address -> signMessages on the returned text -> verify', async () => {
+    const signer = await generateKeyPairSigner()
+    const { deps } = testDeps()
+    deps.identity = new IdentityService(fakeSeekerReader({}, {}, { [signer.address]: [4821n] }))
+    deps.auth = new SgtAuth({ domain: deps.config.siwsDomain, uri: deps.config.siwsUri, sessionSecret: deps.config.sessionSecret, identity: deps.identity })
+    const app = createApp(deps.config, deps)
+    const res = await app.request('/api/siws/nonce', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: signer.address }),
+    })
+    const issued = (await res.json()) as SiwsPayload & { message: string }
+    expect(issued.message).toContain(`${deps.config.siwsDomain} wants you to sign in with your Solana account:\n${signer.address}`)
+    expect(issued.message).toContain(`Nonce: ${issued.nonce}`)
+    // A plain signMessages request: the wallet signs exactly these bytes.
+    const content = new TextEncoder().encode(issued.message)
+    const [sigs] = await signer.signMessages([{ content, signatures: {} }])
+    const verify = await app.request('/api/siws/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: signer.address, nonce: issued.nonce, signedMessage: Array.from(content), signature: Array.from(sigs![signer.address] as Uint8Array) }),
+    })
+    expect(verify.status).toBe(200)
+    expect((await verify.json()).badge).toBe('Verified Seeker Merchant · 0% Fee')
+    // A bad address is a 400, and no body still returns a plain payload.
+    expect((await app.request('/api/siws/nonce', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"address":"nope"}' })).status).toBe(400)
+    expect(await (await app.request('/api/siws/nonce', { method: 'POST' })).json()).not.toHaveProperty('message')
+  })
+
   it('.skr resolve/reverse: primary name, 404 unknown, 400 invalid, 503 on RPC outage', async () => {
     const owner = (await generateKeyPairSigner()).address
     const { deps } = testDeps()

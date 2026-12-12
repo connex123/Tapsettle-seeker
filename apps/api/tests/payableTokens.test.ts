@@ -111,6 +111,18 @@ describe('GET /api/wallet/:address/payable-tokens (recorded CoinGecko data)', ()
     expect(body.dustCount).toBeGreaterThan(0)
   })
 
+  it('whole-wallet view (no bill) lists small holdings the checkout picker hides', async () => {
+    const { deps } = testDeps()
+    const app = createApp(deps.config, deps)
+    const all = (o: { buckets: Record<string, { mint: string; valueUsd: number }[]> }) => Object.values(o.buckets).flat()
+    const checkout = await (await app.request(`/api/wallet/${PAYER}/payable-tokens?targetUsd=5&settlementMint=${USDC_MINT}`)).json()
+    const wallet = await (await app.request(`/api/wallet/${PAYER}/payable-tokens?settlementMint=${USDC_MINT}`)).json()
+    const small = all(wallet).filter((t) => t.valueUsd < 0.5)
+    expect(small.length).toBeGreaterThan(0)
+    expect(all(checkout).some((t) => t.valueUsd < 0.5)).toBe(false)
+    expect(wallet.dustCount).toBeLessThan(checkout.dustCount)
+  })
+
   it('still works when PnL is unavailable', async () => {
     const { deps } = testDeps()
     deps.coingecko.walletPnl = async () => {

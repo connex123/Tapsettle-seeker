@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { USDC_MINT } from '../src/constants.js'
 import { parseRawTx, tokenDelta, type ParsedTx } from '../src/services/chain.js'
-import { IntentStore, verifyPayment, type Intent } from '../src/services/intents.js'
+import { IntentStore, PENDING_HOLD_MS, QUOTE_GRACE_MS, verifyPayment, type Intent } from '../src/services/intents.js'
 import { encodePaymentUri, formatFiat } from '../src/services/paymentUri.js'
 import { PAYER, fakeChain } from './helpers.js'
 
@@ -182,25 +182,55 @@ describe('IntentStore', () => {
     expect((await store.verifySignature(a, s, { requireReference: true })).ok).toBe(true)
   })
 
-  it('returns to open when the claim is bad or not yet visible', async () => {
-    const { store, chain } = setup()
+  it('holds the request pending while a known signature confirms, then pays it from the background check', async () => {
+    const { store, chain, timers } = setup()
     const i = baseIntent(store)
     const s = sig()
     expect(await store.verifySignature(i, s, { requireReference: true, attempts: 2 })).toEqual({ ok: false, reason: 'not_found' })
-    expect(i.status).toBe('open')
+    // Money may already be moving: nobody can start a second payment for this request.
+    expect(i.status).toBe('pending')
+    expect(i.pendingSignature).toBe(s)
+    chain.txs[s] = payTx(i)
+    await timers.at(-1)!()
+    expect(i.status).toBe('paid')
+    expect(i.signature).toBe(s)
+  })
+
+  it('a bad claim releases the hold; an unconfirmed one is released when the hold runs out', async () => {
+    const { store, chain, advance } = setup()
+    const i = baseIntent(store)
+    const s = sig()
     chain.txs[s] = payTx(i, { amount: 5n })
     expect(await store.verifySignature(i, s, { requireReference: true })).toEqual({ ok: false, reason: 'underpaid' })
     expect(i.status).toBe('open')
+    await store.verifySignature(i, sig(), { requireReference: true, attempts: 1 })
+    expect(i.status).toBe('pending')
+    advance(PENDING_HOLD_MS + 1)
+    expect(store.get(i.id)!.status).toBe('open')
   })
 
-  it('reverts pending to open when the RPC throws', async () => {
+  it('stays pending (never open) when the RPC throws after a payment was sent', async () => {
     const { store, chain } = setup()
     const i = baseIntent(store)
     chain.getTransaction = async () => {
       throw new Error('rpc down')
     }
     await expect(store.verifySignature(i, sig(), { requireReference: true })).rejects.toThrow('rpc down')
-    expect(i.status).toBe('open')
+    expect(i.status).toBe('pending')
+  })
+
+  it('one signature pays one request, even when claimed for two at once', async () => {
+    const { store, chain } = setup()
+    const a = baseIntent(store)
+    const b = baseIntent(store)
+    const s = sig()
+    chain.txs[s] = { ...payTx(a), accountKeys: [...payTx(a).accountKeys, b.reference] }
+    const [ra, rb] = await Promise.all([
+      store.verifySignature(a, s, { requireReference: true }),
+      store.verifySignature(b, s, { requireReference: true }),
+    ])
+    expect([ra.ok, rb.ok].filter(Boolean)).toHaveLength(1)
+    expect([a.status, b.status].sort()).toEqual(['open', 'paid'])
   })
 
   it('detects a third-party wallet payment by polling the reference while a merchant listens', async () => {
@@ -242,16 +272,22 @@ describe('IntentStore', () => {
     expect(store.get(i.id)!.status).toBe('expired')
   })
 
-  it('honours the previous amount for 60 s after a re-price', () => {
-    const { store, advance } = setup()
+  it('honours any recently quoted amount (a slow payer read an older one), not an expired one', () => {
+    const { store, advance, now } = setup()
     const i = baseIntent(store, 1_000_000n)
-    const old = payTx(i, { amount: 1_000_000n })
+    const at = now()
+    advance(30_000)
     store.reprice(i, 1_010_000n)
-    expect(i.tokenAmountAtomic).toBe(1_010_000n)
-    expect(verifyPayment(i, old, { requireReference: true }).ok).toBe(true)
-    const late = { ...old, blockTimeMs: i.previous!.acceptUntil + 1 }
-    advance(61_000)
+    advance(30_000)
+    store.reprice(i, 1_020_000n) // two re-prices while the payer was approving
+    expect(i.tokenAmountAtomic).toBe(1_020_000n)
+    const slow = { ...payTx(i, { amount: 1_000_000n }), blockTimeMs: now() }
+    expect(verifyPayment(i, slow, { requireReference: true }).ok).toBe(true)
+    // Long after the first amount was replaced, it no longer counts.
+    const late = { ...slow, blockTimeMs: at + 30_000 + QUOTE_GRACE_MS + 1 }
     expect(verifyPayment(i, late, { requireReference: true })).toEqual({ ok: false, reason: 'underpaid' })
+    // And nothing below every quote counts.
+    expect(verifyPayment(i, { ...slow, ...payTx(i, { amount: 999_999n }), blockTimeMs: now() }, { requireReference: true }).ok).toBe(false)
   })
 
   it('caps open intents per merchant by expiring the oldest', () => {
@@ -260,5 +296,16 @@ describe('IntentStore', () => {
     for (let k = 0; k < 19; k++) baseIntent(store)
     store.enforceMerchantCap(MERCHANT)
     expect(first.status).toBe('expired')
+  })
+
+  it('never expires the charge a merchant screen is watching, however many requests name them', () => {
+    const { store } = setup()
+    const live = baseIntent(store)
+    store.subscribe(live.id, () => {})
+    for (let k = 0; k < 40; k++) {
+      store.enforceMerchantCap(MERCHANT)
+      baseIntent(store)
+    }
+    expect(live.status).toBe('open')
   })
 })

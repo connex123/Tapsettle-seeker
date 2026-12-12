@@ -11,6 +11,11 @@ export type Receipt = {
   at: number
   cluster: 'mainnet' | 'devnet'
   demo: boolean
+  /**
+   * The wallet this receipt belongs to (payer for paid and recovered, merchant for received).
+   * Receipts from before this field existed have none and are shown only in Demo mode, if demo.
+   */
+  owner?: string | null
   fiat: FiatCode | null
   fiatAmount: string | null
   /** Merchant (for paid) or payer (for received). */

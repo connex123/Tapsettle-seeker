@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 
 import { getBase58Encoder } from '@solana/kit'
-import { verifySignIn } from '@solana/wallet-standard-util'
+import { createSignInMessageText, verifySignIn } from '@solana/wallet-standard-util'
 import { sign, verify } from 'hono/jwt'
 
 import type { IdentityService, SgtStatus } from './identity.js'
@@ -82,6 +82,15 @@ export class SgtAuth {
     }
     this.nonces.set(payload.nonce, { payload, expiresAt: issuedAt.getTime() + NONCE_TTL_MS })
     return payload
+  }
+
+  /**
+   * The exact Sign-In-With-Solana text for this payload and address. A wallet that is already
+   * connected signs it with a plain signMessages request (no re-authorization); verify() checks
+   * it the same way as a signIn result.
+   */
+  messageFor(payload: SiwsPayload, address: string): string {
+    return createSignInMessageText({ ...payload, address })
   }
 
   /** Atomic consume: a nonce verifies at most once. */

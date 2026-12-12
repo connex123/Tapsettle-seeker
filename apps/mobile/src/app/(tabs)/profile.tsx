@@ -16,7 +16,7 @@ import {
   disconnectWallet,
   enterDemo,
   leaveDemo,
-  onClusterChanged,
+  switchCluster,
   useWallet,
   verifySeeker,
   walletErrorMessage,
@@ -106,7 +106,9 @@ function CopyAddress({ address }: { address: string }) {
 export default function Profile() {
   const settings = useSettings()
   const wallet = useWallet()
-  const [message, setMessage] = useState<{ tone: 'red' | 'profit'; text: string; connect?: boolean } | null>(null)
+  const [message, setMessage] = useState<{ tone: 'red' | 'profit' | 'amber'; text: string; connect?: boolean } | null>(
+    null,
+  )
   const [verifying, setVerifying] = useState(false)
 
   const identity = useQuery({
@@ -141,7 +143,7 @@ export default function Profile() {
       setMessage(
         r.sgt.verified
           ? { tone: 'profit', text: r.badge ?? 'Verified Seeker' }
-          : { tone: 'red', text: 'Signed in — no Seeker Genesis Token found in this wallet.' },
+          : { tone: 'amber', text: 'Wallet verified, but it holds no Seeker Genesis Token.' },
       )
       void identity.refetch()
     } catch (e) {
@@ -256,7 +258,7 @@ export default function Profile() {
       {message && !(message.connect && wallet.address) ? (
         <Banner
           tone={message.tone}
-          icon={message.tone === 'red' ? 'alert-circle' : 'checkmark-circle'}
+          icon={message.tone === 'profit' ? 'checkmark-circle' : 'alert-circle'}
           title={message.text}
         />
       ) : null}
@@ -274,14 +276,16 @@ export default function Profile() {
               </T>
             </View>
           </Row>
-          <Segmented
-            value={settings.settlementAsset}
-            onChange={(v) => updateSettings({ settlementAsset: v })}
-            options={[
-              { value: 'USDC', label: 'USDC', icon: 'logo-usd' },
-              { value: 'SKR', label: 'SKR', icon: 'phone-portrait-outline' },
-            ]}
-          />
+          {settings.cluster === 'devnet' ? null : (
+            <Segmented
+              value={settings.settlementAsset}
+              onChange={(v) => updateSettings({ settlementAsset: v })}
+              options={[
+                { value: 'USDC', label: 'USDC', icon: 'logo-usd' },
+                { value: 'SKR', label: 'SKR', icon: 'phone-portrait-outline' },
+              ]}
+            />
+          )}
         </View>
         <Sep />
         <View style={{ gap: space.sm, paddingVertical: space.md }}>
@@ -339,8 +343,15 @@ export default function Profile() {
           <Segmented
             value={settings.cluster}
             onChange={(v) => {
-              updateSettings({ cluster: v, demo: v === 'mainnet' ? false : settings.demo })
-              void onClusterChanged()
+              setMessage(null)
+              void switchCluster(v).then((r) => {
+                if (r === 'reconnect')
+                  setMessage({
+                    tone: 'amber',
+                    text: `Your wallet connects one network at a time. Connect it again to use it on ${v === 'devnet' ? 'Devnet' : 'Mainnet'}.`,
+                    connect: true,
+                  })
+              })
             }}
             options={[
               { value: 'mainnet', label: 'Mainnet', icon: 'planet-outline' },

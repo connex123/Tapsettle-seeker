@@ -179,7 +179,8 @@ describe('claim (direct transfer / any Solana Pay wallet)', () => {
     const { body: intent } = await createIntent(post)
     const res = await post(`/api/intents/${intent.intentId}/claim`, { signature: sig() })
     expect(res.status).toBe(202)
-    expect((await res.json()).status).toBe('open')
+    // Held as pending while it confirms, so a second payment can't start.
+    expect((await res.json()).status).toBe('pending')
   })
 
   it('maps RPC failure to 503', async () => {
@@ -216,6 +217,20 @@ describe('swap path: /api/quote/lock + /api/quote/execute', () => {
     // The quote is single-use.
     const again = await post('/api/quote/execute', { intentId: intent.intentId, requestId: q.requestId, signedTransaction: 'AQID' })
     expect(again.status).toBe(409)
+  })
+
+  it('hands back the swap signature when the chain read fails after execute, and blocks a second quote', async () => {
+    const { post, chain } = setup()
+    const { body: intent } = await createIntent(post)
+    const q = await (await post('/api/quote/lock', { intentId: intent.intentId, inputMint: JUP, taker: PAYER })).json()
+    chain.getTransaction = async () => {
+      throw new Error('rpc down')
+    }
+    const ex = await post('/api/quote/execute', { intentId: intent.intentId, requestId: q.requestId, signedTransaction: 'AQID' })
+    expect(ex.status).toBe(200)
+    expect(await ex.json()).toMatchObject({ signature: SWAP_SIG, verified: false, reason: 'not_found', status: 'pending' })
+    // The money moved: no second quote while it confirms.
+    expect((await post('/api/quote/lock', { intentId: intent.intentId, inputMint: JUP, taker: PAYER })).status).toBe(409)
   })
 
   it('refuses quotes the intent never issued, same-token swaps, self-payment and devnet', async () => {

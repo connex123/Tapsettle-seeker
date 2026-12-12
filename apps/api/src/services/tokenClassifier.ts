@@ -71,17 +71,26 @@ export type ClassifyInput = {
   info: TokenInfo | null | undefined
   targetUsd: number | null
   settlementMint: string
+  /** Smallest value listed. The checkout picker hides dust; the whole-wallet view lists everything priced. */
+  minValueUsd?: number
 }
 
-export function classifyHolding({ holding: h, pnl, info, targetUsd, settlementMint }: ClassifyInput): PayableToken | null {
+export function classifyHolding({
+  holding: h,
+  pnl,
+  info,
+  targetUsd,
+  settlementMint,
+  minValueUsd = PICKER.minValueUsd,
+}: ClassifyInput): PayableToken | null {
   const price = h.priceUsd
   const value = h.valueUsd
   const isCore = CORE.has(h.mint)
   const decimals = h.decimals ?? (h.isNativeSol ? 9 : 0)
   const balance = h.balance ?? 0
 
-  // Below picker threshold (or unpriced): not shown; the Shortfall engine looks at dust on-chain.
-  if (value === null || price === null || value < PICKER.minValueUsd) return null
+  // Below the threshold (or unpriced): not shown; the Shortfall engine looks at dust on-chain.
+  if (value === null || price === null || value <= 0 || value < minValueUsd) return null
 
   const pnlPctV = pnlPercent(price, pnl?.averageBuyPriceUsd ?? null)
   const pnlUsd = pnl?.unrealizedPnlUsd ?? (pnlPctV !== null && pnl?.averageBuyPriceUsd ? (price - pnl.averageBuyPriceUsd) * balance : null)

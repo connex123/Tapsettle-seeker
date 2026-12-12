@@ -259,10 +259,16 @@ export function intentRoutes(deps: Deps) {
       }
       // The swap pays the merchant via Jupiter's `receiver`, so no reference key; the signature
       // came from our own /execute call for a quote we issued for this intent.
-      const r = await chainGuard(() => deps.intents.verifySignature(i, res.signature!, { requireReference: false }))
+      // The swap ran: from here on, always hand back its signature. An RPC failure only means
+      // "still confirming" (the request stays pending and keeps checking), never an error.
+      const r = await deps.intents.verifySignature(i, res.signature, { requireReference: false }).catch((e: Error) => {
+        console.warn(`chain read failed after execute: ${e.message}`)
+        return { ok: false as const, reason: 'not_found' as const }
+      })
       return c.json(
         { ...intentView(i), signature: res.signature, verified: r.ok, reason: r.ok ? null : r.reason, totalInputAmount: res.totalInputAmount, totalOutputAmount: res.totalOutputAmount },
-        r.ok || r.reason === 'not_found' ? 200 : 422,
+        // Always 200 once the swap ran: the client must learn the signature either way.
+        200,
       )
     })
 }

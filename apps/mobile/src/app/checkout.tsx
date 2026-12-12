@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
+import { useMoney } from '@/data/hooks'
 import { ShortfallSheet } from '@/features/checkout/shortfall-sheet'
 import { TokenPicker } from '@/features/checkout/token-picker'
 import { useCheckout } from '@/features/checkout/use-checkout'
 import { GUARD_MESSAGES, MODE_ISSUES } from '@/features/pay/guard'
-import { explorerTx, formatSol, formatToken, formatUsd, shortAddress } from '@/lib/format'
-import { connectWallet, walletErrorMessage } from '@/state/wallet'
+import { explorerTx, formatSol, formatToken, shortAddress } from '@/lib/format'
+import { connectWallet, switchCluster, walletErrorMessage } from '@/state/wallet'
 import { Celebration } from '@/ui/celebrate'
 import {
   Attribution,
@@ -46,6 +47,7 @@ export default function CheckoutScreen() {
   // 'fake' = the Pay showcase's swapped-sticker demo.
   const { uri, from } = useLocalSearchParams<{ uri: string; from?: 'charge' | 'fake' }>()
   const c = useCheckout(String(uri ?? ''))
+  const money = useMoney()
   const [connectError, setConnectError] = useState<string | null>(null)
   const { style: shakeStyle, shake } = useShake()
 
@@ -90,12 +92,13 @@ export default function CheckoutScreen() {
         }
       >
         <View style={{ gap: space.sm, alignItems: 'center' }}>
+          {r.problem ? <Banner tone="amber" icon="time-outline" title="Not confirmed yet" body={r.problem} /> : null}
           {r.profitUsedUsd ? (
             <Pill
               tone="profit"
               icon="trending-up"
               solid
-            >{`Used +${formatUsd(r.profitUsedUsd)} of profit on ${c.token?.symbol}`}</Pill>
+            >{`Used +${money(r.profitUsedUsd)} of profit on ${c.token?.symbol}`}</Pill>
           ) : null}
           {r.recoveredLamports > 0n ? (
             <Pill tone="teal" icon="layers">{`+${formatSol(r.recoveredLamports)} recovered to cover fees`}</Pill>
@@ -189,13 +192,31 @@ export default function CheckoutScreen() {
               <Row style={{ alignItems: 'flex-start' }}>
                 <IconBubble icon="flask" tone="amber" size={36} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <T variant="label">Demo mode is on</T>
+                  <T variant="label">
+                    {c.guard.issues.includes('network_mismatch') ? 'Different network' : 'Demo mode is on'}
+                  </T>
                   <T variant="small">{c.guard.issues.map((i) => GUARD_MESSAGES[i]).join(' ')}</T>
                 </View>
               </Row>
-              <Button size="md" variant="secondary" icon="settings-outline" onPress={() => router.replace('/profile')}>
-                Open Profile
-              </Button>
+              {c.guard.issues.includes('network_mismatch') && c.req ? (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon="swap-horizontal"
+                  onPress={() => void switchCluster(c.req!.cluster)}
+                >
+                  {`Switch to ${c.req.cluster === 'devnet' ? 'Devnet' : 'Mainnet'}`}
+                </Button>
+              ) : (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon="settings-outline"
+                  onPress={() => router.replace('/profile')}
+                >
+                  Open Profile
+                </Button>
+              )}
             </Glass>
           ) : c.guard.blocked ? (
             <Banner
@@ -277,7 +298,7 @@ export default function CheckoutScreen() {
           {c.isDemoPayer ? (
             <Reveal i={2}>
               <Pill tone="amber" icon="flask-outline">
-                Sample wallet — connect yours in Profile for a real signature
+                Sample wallet · no real funds move
               </Pill>
             </Reveal>
           ) : null}
@@ -332,7 +353,13 @@ export default function CheckoutScreen() {
                 ) : c.quote ? (
                   <Enter variant="fade" style={{ gap: space.md }}>
                     <QuoteRow label="You pay" value={formatToken(c.quote.inAmountUi, c.token.symbol)} strong />
-                    <QuoteRow label="Value" value={formatUsd(c.quote.inAmountUsd)} />
+                    <QuoteRow label="Value" value={money(c.quote.inAmountUsd)} />
+                    {c.quote.referralFeeBps > 0 ? (
+                      <QuoteRow
+                        label="TapSettle fee"
+                        value={`${(c.quote.referralFeeBps / 100).toFixed(1)}% · included`}
+                      />
+                    ) : null}
                     <Divider />
                     <Row gap={8} style={{ alignItems: 'flex-start' }}>
                       <IconBubble icon="shield-half-outline" tone="blue" size={26} soft />
