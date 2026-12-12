@@ -6,6 +6,7 @@ import QRCode from 'react-native-qrcode-svg'
 import Ionicons from '@expo/vector-icons/Ionicons'
 
 import { useCountdown, useIntentStream } from '@/data/hooks'
+import { paymentLink, paymentLinkMessage } from '@/features/links/payment-link'
 import { openNfcSettings } from '@/features/pay/nfc'
 import { api, type IntentView } from '@/lib/api'
 import { explorerTx, formatToken, shortAddress } from '@/lib/format'
@@ -97,6 +98,7 @@ export function ChargeView({
   demo,
   onDone,
   onCancel,
+  onLeave,
   onSimulatePayer,
 }: {
   initial: IntentView
@@ -104,6 +106,8 @@ export function ChargeView({
   onDone: () => void
   /** Leave an unpaid charge: cancels it on the server so the code stops working. */
   onCancel?: () => void
+  /** Leave a payment link without cancelling it: it stays payable for 24 hours. */
+  onLeave?: () => void
   onSimulatePayer: (uri: string) => void
 }) {
   const { intent, setIntent, connected, lost } = useIntentStream(initial)
@@ -111,7 +115,7 @@ export function ChargeView({
   const seconds = useCountdown(intent?.quoteExpiresAt)
   const recorded = useRef(false)
   const lastStatus = useRef(intent?.status)
-  const tap = useTapBroadcast(intent?.uri ?? null, intent?.status === 'open')
+  const tap = useTapBroadcast(intent?.uri ?? null, intent?.status === 'open' && !intent?.link)
 
   // Keep the price lock fresh while the QR is on screen (30 s, refreshed by the backend).
   useEffect(() => {
@@ -197,11 +201,17 @@ export function ChargeView({
   }
 
   const expired = intent.status === 'expired'
+  const isLink = !!intent.link
+  const back = isLink ? (onLeave ?? onDone) : (onCancel ?? onDone)
+  const share = () =>
+    Share.share({
+      message: paymentLinkMessage({ label: intent.label, fiatDisplay: intent.fiatDisplay, uri: intent.uri }),
+    })
   return (
     <Screen tabbed aurora="receive" footer={<Attribution />}>
       <Reveal i={0}>
         <Row style={{ justifyContent: 'space-between', paddingTop: space.sm }}>
-          <IconButton icon="chevron-back" label="Back to keypad" onPress={onCancel ?? onDone} />
+          <IconButton icon="chevron-back" label="Back to keypad" onPress={back} />
           <NetworkPill demo={demo || !!intent.demo} cluster={intent.cluster} />
         </Row>
       </Reveal>
@@ -222,7 +232,9 @@ export function ChargeView({
         <Glass strong padding={space.xl}>
           <View style={{ alignItems: 'center', gap: space.lg }}>
             <View style={{ alignItems: 'center', gap: 2 }}>
-              <T variant="overline">{tap.state === 'on' ? 'Scan or tap to pay' : 'Scan to pay'}</T>
+              <T variant="overline">
+                {isLink ? 'Payment link' : tap.state === 'on' ? 'Scan or tap to pay' : 'Scan to pay'}
+              </T>
               <Text
                 style={{
                   fontFamily: fonts.display,
@@ -250,7 +262,12 @@ export function ChargeView({
             ) : (
               <View style={{ gap: space.sm }}>
                 <Status status={intent.status} connected={connected} />
-                {intent.status === 'open' ? <TapLine state={tap.state} tapped={tap.tapped} /> : null}
+                {intent.status === 'open' && !isLink ? <TapLine state={tap.state} tapped={tap.tapped} /> : null}
+                {intent.status === 'open' && isLink ? (
+                  <T variant="small" center>
+                    Send this link in any chat. It stays payable for 24 hours, even after you leave this screen.
+                  </T>
+                ) : null}
               </View>
             )}
             <Row style={{ alignSelf: 'stretch', justifyContent: 'center' }}>
@@ -274,7 +291,7 @@ export function ChargeView({
           <Banner
             tone="amber"
             icon="time-outline"
-            title="This charge expired"
+            title={isLink ? 'This link expired' : 'This charge expired'}
             body="Start a new one to get a fresh code."
           />
           <Button icon="add" onPress={onDone}>
@@ -283,6 +300,13 @@ export function ChargeView({
         </>
       ) : null}
 
+      {expired ? null : isLink ? (
+        <Reveal i={3}>
+          <Button icon="share-outline" onPress={() => void share()}>
+            Share payment link
+          </Button>
+        </Reveal>
+      ) : null}
       {expired ? null : (
         <Reveal i={3}>
           <Row>
@@ -292,7 +316,7 @@ export function ChargeView({
                 size="md"
                 icon={copied ? 'checkmark' : 'copy-outline'}
                 onPress={async () => {
-                  await Clipboard.setStringAsync(intent.uri)
+                  await Clipboard.setStringAsync(paymentLink(intent.uri))
                   setCopied(true)
                   setTimeout(() => setCopied(false), 1800)
                 }}
@@ -305,9 +329,9 @@ export function ChargeView({
                 variant="secondary"
                 size="md"
                 icon="share-outline"
-                onPress={() => Share.share({ message: intent.uri })}
+                onPress={() => void (isLink ? Linking.openURL(paymentLink(intent.uri)) : share())}
               >
-                Share
+                {isLink ? 'Preview' : 'Share'}
               </Button>
             </View>
           </Row>
@@ -322,7 +346,7 @@ export function ChargeView({
       ) : null}
       {expired ? null : (
         <Button variant="ghost" size="md" onPress={onCancel ?? onDone}>
-          Cancel charge
+          {isLink ? 'Cancel link' : 'Cancel charge'}
         </Button>
       )}
     </Screen>

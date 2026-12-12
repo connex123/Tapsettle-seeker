@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useRef, useState, type ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { extractPaymentUri } from '@/features/links/payment-link'
 import { cancelNfc, nfcState, openNfcSettings, readPaymentTag } from '@/features/pay/nfc'
 import { Showcase } from '@/features/showcase/showcase'
 import { MarketStrip } from '@/features/wallet/market-strip'
@@ -91,10 +92,16 @@ export default function Pay() {
     }
   }
 
-  const open = (uri: string, scanned = false) => {
-    if (!uri.trim().toLowerCase().startsWith('solana:')) {
+  const open = (text: string, scanned = false) => {
+    // A QR, a tag, a TapSettle payment link or a whole message with one in it.
+    const uri = extractPaymentUri(text)
+    if (!uri) {
       feel.error()
-      setError('That isn’t a payment code. TapSettle reads Solana Pay QR codes.')
+      setError(
+        scanned
+          ? 'That isn’t a payment code. TapSettle reads Solana Pay QR codes.'
+          : 'No payment link found. Copy the whole link or message you were sent, then paste again.',
+      )
       return
     }
     if (scanned) {

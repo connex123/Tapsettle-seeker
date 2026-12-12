@@ -12,6 +12,8 @@ export const SeekerConnect = {
   transact: noWallet,
   signTransactions: noWallet,
   signIn: noWallet,
+  signMessages: noWallet,
+  walletAvailability: () => Promise.resolve('none'),
 }
 
 export function SeekerConnectButton({ onPress, enabled = true, style }) {
