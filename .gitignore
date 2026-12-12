@@ -31,3 +31,7 @@ apps/mobile/ios/
 
 # Local Gradle mirror helper (Maven Central 429 workaround)
 mirror.init.gradle
+
+# Build output of local native modules
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/android/.cxx/
