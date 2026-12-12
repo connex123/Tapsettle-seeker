@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { useFx, useSolBalance } from '@/data/hooks'
+import { loadDevnetHoldings } from '@/data/devnet-holdings'
 import { DEMO_PAYER, demoPayableTokens } from '@/demo/fixtures'
 import { payDirect, paySwap } from '@/features/pay/flow'
 import { checkAgainstIntent, paymentMode, withModeIssue, type GuardResult } from '@/features/pay/guard'
@@ -126,12 +127,15 @@ export function useCheckout(uri: string) {
   const isDemoPayer = demo && payer === DEMO_PAYER
 
   const payableQ = useQuery({
-    queryKey: ['payable', payer, target?.mint, Math.round((targetUsd ?? 0) * 100), demo],
-    enabled: !!payer && !!target && targetUsd !== null && !!guard && !guard.blocked,
+    queryKey: ['payable', payer, target?.mint, Math.round((targetUsd ?? 0) * 100), demo, cluster],
+    enabled: !!payer && !!target && targetUsd !== null && !!guard && !guard.blocked && !!fx.data,
     queryFn: () =>
       demo
         ? Promise.resolve(demoPayableTokens(targetUsd!, fx.data!.pricesUsd.SOL, fx.data!.pricesUsd.SKR))
-        : api.payableTokens(payer!, targetUsd!, target!.mint),
+        : cluster === 'devnet'
+          ? // Devnet: the payer's real devnet balances (CoinGecko holdings are mainnet-only).
+            loadDevnetHoldings(payer!, { solUsd: fx.data!.pricesUsd.SOL, targetUsd })
+          : api.payableTokens(payer!, targetUsd!, target!.mint),
     staleTime: 30_000,
   })
 

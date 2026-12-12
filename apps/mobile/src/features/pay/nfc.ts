@@ -38,3 +38,13 @@ export async function readPaymentTag(): Promise<string | null> {
 }
 
 export const cancelNfc = () => NfcManager.cancelTechnologyRequest().catch(() => undefined)
+
+/** Whether this phone can read a tag right now: no NFC chip, NFC switched off, or ready. */
+export async function nfcState(): Promise<'unsupported' | 'off' | 'ready'> {
+  if (!(await nfcSupported())) return 'unsupported'
+  const on = await NfcManager.isEnabled().catch(() => false)
+  return on ? 'ready' : 'off'
+}
+
+/** Opens Android's NFC settings so the user can switch it on. */
+export const openNfcSettings = () => NfcManager.goToNfcSetting().catch(() => false)

@@ -5,6 +5,8 @@ const NfcManager = {
   requestTechnology: () => Promise.reject(new Error('NFC unavailable in web preview')),
   getTag: () => Promise.resolve(null),
   cancelTechnologyRequest: () => Promise.resolve(),
+  isEnabled: () => Promise.resolve(false),
+  goToNfcSetting: () => Promise.resolve(false),
 }
 export const NfcTech = { Ndef: 'Ndef' }
 export const Ndef = { uri: { decodePayload: () => '' }, text: { decodePayload: () => '' } }

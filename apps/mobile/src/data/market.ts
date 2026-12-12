@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import EventSource from 'react-native-sse'
 
 import { useFx } from '@/data/hooks'
+import { loadDevnetHoldings } from '@/data/devnet-holdings'
 import { DEMO_PAYER, demoPayableTokens } from '@/demo/fixtures'
 import { api, type PriceTick } from '@/lib/api'
 import { SETTLEMENT_MINTS } from '@/lib/constants'
@@ -45,7 +46,10 @@ export function useLivePrices(mints: string[], enabled = true) {
   return { ticks, live }
 }
 
-/** Whole-wallet holdings, CoinGecko PnL and safety buckets. Demo mode uses the sample wallet. */
+/**
+ * Whole-wallet holdings. Mainnet: CoinGecko holdings, PnL and safety buckets (via the backend).
+ * Devnet: balances read straight from the devnet chain. Demo mode uses the sample wallet.
+ */
 export function usePortfolio() {
   const settings = useSettings()
   const wallet = useWallet()
@@ -54,18 +58,21 @@ export function usePortfolio() {
   // its real holdings, even with Demo mode on.
   const sample = settings.demo && !wallet.address
   const owner = wallet.address ?? (sample ? DEMO_PAYER : null)
+  const devnet = !sample && settings.cluster === 'devnet'
   const settlementMint = SETTLEMENT_MINTS[settings.settlementAsset]
   const q = useQuery({
-    queryKey: ['portfolio', owner, sample, settlementMint],
-    enabled: !!owner && (!sample || !!fx.data),
+    queryKey: ['portfolio', owner, sample, devnet ? 'devnet' : settlementMint],
+    enabled: !!owner && (sample || devnet ? !!fx.data : true),
     queryFn: () =>
       sample
         ? Promise.resolve(demoPayableTokens(25, fx.data!.pricesUsd.SOL, fx.data!.pricesUsd.SKR))
-        : api.portfolio(owner!, settlementMint),
+        : devnet
+          ? loadDevnetHoldings(owner!, { solUsd: fx.data!.pricesUsd.SOL })
+          : api.portfolio(owner!, settlementMint),
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
-  return { ...q, owner, demo: sample }
+  return { ...q, owner, demo: sample, devnet }
 }
 
 export function useTokenSafety(mint: string | null) {
