@@ -42,6 +42,8 @@ export type IntentView = {
   payer: string | null
   paidAt: number | null
   demo?: boolean
+  /** A shared payment link: payable for 24 hours instead of 10 minutes. */
+  link?: boolean
   attribution: string
 }
 
@@ -244,6 +246,7 @@ export function createApi(base = API_BASE_URL, fetchImpl: FetchLike = fetch) {
       label?: string
       cluster?: 'mainnet' | 'devnet'
       demo?: boolean
+      link?: boolean
     }) => call<IntentView & { cancelToken?: string }>('/api/intents', { body }),
     /** Merchant only: the token comes back from createIntent and never appears in the QR. */
     cancelIntent: (id: string, cancelToken: string) =>

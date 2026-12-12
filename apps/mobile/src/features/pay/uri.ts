@@ -61,7 +61,10 @@ export function parsePaymentUri(raw: string): PaymentRequest {
   if (!/^solana:/i.test(text)) throw new UriError('not_solana_pay', 'Not a Solana Pay code')
   const body = text.slice('solana:'.length)
   if (/^https?(:|%3A)/i.test(body))
-    throw new UriError('transaction_request', 'Interactive payment links are not supported')
+    throw new UriError(
+      'transaction_request',
+      'This code asks your wallet to run a transaction from a website. TapSettle only pays plain payment requests.',
+    )
   const [recipientPart = '', query = ''] = body.split('?', 2)
   const recipient = decodeURIComponent(recipientPart)
   if (!isAddress(recipient)) throw new UriError('bad_recipient', 'Invalid recipient address')

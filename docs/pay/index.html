@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Payment request · TapSettle</title>
+<link rel="icon" href="../icon.png">
+<style>
+  :root { --ink:#0F172A; --muted:#64748B; --line:#E2E8F0; --canvas:#F8FAFC; --red:#B91C1C; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--canvas); }
+  main { max-width: 440px; margin: 0 auto; padding: 32px 20px 48px; }
+  header { display:flex; align-items:center; gap:10px; margin-bottom: 24px; }
+  header img { width:36px; height:36px; border-radius:10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:24px; text-align:center; }
+  .over { text-transform:uppercase; letter-spacing:.08em; font-size:.75rem; color:var(--muted); font-weight:600; }
+  .amount { font-size: 2.6rem; font-weight: 700; letter-spacing:-0.03em; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size:.95rem; }
+  .to { margin-top: 16px; font-weight:600; }
+  .addr { color: var(--muted); font: 13px ui-monospace,SFMono-Regular,Menlo,monospace; word-break: break-all; }
+  .actions { display:grid; gap:10px; margin-top: 20px; }
+  a.btn, button.btn { display:block; width:100%; padding: 14px 18px; border-radius: 14px; text-decoration:none; font: 600 16px system-ui,sans-serif; text-align:center; cursor:pointer; }
+  .primary { background: var(--ink); color:#fff; border: 0; }
+  .secondary { border:1px solid var(--line); color: var(--ink); background:#fff; }
+  .note { color: var(--muted); font-size: .88rem; margin-top: 18px; }
+  .error { color: var(--red); }
+  footer { margin-top: 28px; color: var(--muted); font-size: .82rem; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="../icon.png" alt=""><strong>TapSettle</strong></header>
+
+  <div class="card" id="request" hidden>
+    <div class="over">Payment request</div>
+    <div class="amount" id="amount"></div>
+    <div class="sub" id="token"></div>
+    <div class="to" id="label"></div>
+    <div class="addr" id="recipient"></div>
+    <div class="sub" id="network" style="margin-top:6px"></div>
+    <div class="actions">
+      <a class="btn primary" id="open-app">Pay in TapSettle</a>
+      <a class="btn secondary" id="open-wallet">Pay with another Solana wallet</a>
+      <button class="btn secondary" id="copy" type="button">Copy payment request</button>
+    </div>
+    <p class="note">TapSettle lets you pay with any token you hold on mainnet; it swaps to what the merchant receives. Payment requests last 24 hours.</p>
+  </div>
+
+  <div class="card" id="invalid" hidden>
+    <div class="over">Payment request</div>
+    <p class="error">This link doesn’t contain a valid payment request. Ask the sender for a new link.</p>
+  </div>
+
+  <p class="note" style="text-align:center">No TapSettle yet? <a href="https://github.com/connex123/Tapsettle-seeker/releases/latest">Get the Android app</a></p>
+  <footer>Market &amp; safety data powered by CoinGecko.</footer>
+</main>
+<script>
+  (function () {
+    var MINTS = {
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v': { sym: 'USDC', net: 'Solana mainnet' },
+      'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3': { sym: 'SKR', net: 'Solana mainnet' },
+      '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU': { sym: 'USDC', net: 'Solana devnet (test money)' }
+    };
+    var SYMBOLS = { USD: '$', EUR: '€', GBP: '£', NGN: '₦', AUD: 'A$', CAD: 'C$', PHP: '₱', BRL: 'R$', INR: '₹', JPY: '¥', KES: 'KSh ', ZAR: 'R' };
+    var show = function (id) { document.getElementById(id).hidden = false; };
+    var text = function (id, t) { document.getElementById(id).textContent = t; };
+    var uri = '';
+    try { uri = decodeURIComponent(location.hash.slice(1)); } catch (e) { uri = ''; }
+    var m = /^solana:([1-9A-HJ-NP-Za-km-z]{32,44})\?(.+)$/.exec(uri);
+    if (!m) return show('invalid');
+    var params = new URLSearchParams(m[2].replace(/\+/g, '%2B'));
+    var amount = params.get('amount');
+    var mint = params.get('spl-token');
+    var token = MINTS[mint];
+    if (!amount || !/^\d+(\.\d+)?$/.test(amount) || !token) return show('invalid');
+
+    var memo = (params.get('memo') || '').split(':');
+    var fiat = memo[0] === 'tapsettle' && SYMBOLS[memo[1]] && /^\d+(\.\d+)?$/.test(memo[2] || '') ? memo : null;
+    text('amount', fiat ? SYMBOLS[fiat[1]] + Number(fiat[2]).toLocaleString(undefined, { minimumFractionDigits: Number(fiat[2]) % 1 ? 2 : 0, maximumFractionDigits: 2 }) : amount + ' ' + token.sym);
+    text('token', fiat ? '≈ ' + amount + ' ' + token.sym + ' at the rate when the link was made' : '');
+    text('label', 'To ' + (params.get('label') || 'this wallet'));
+    text('recipient', m[1]);
+    text('network', token.net);
+
+    var pkg = 'com.tapsettle.seeker';
+    var fallback = 'https://github.com/connex123/Tapsettle-seeker/releases/latest';
+    document.getElementById('open-app').href =
+      'intent://checkout?uri=' + encodeURIComponent(uri) +
+      '#Intent;scheme=tapsettle;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+    document.getElementById('open-wallet').href = uri;
+    document.getElementById('copy').addEventListener('click', function () {
+      var b = this;
+      navigator.clipboard.writeText(uri).then(function () { b.textContent = 'Copied'; });
+    });
+    show('request');
+  })();
+</script>
+</body>
+</html>

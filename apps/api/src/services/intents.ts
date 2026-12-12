@@ -41,6 +41,8 @@ export type Intent = {
   paidAt: number | null
   /** Demo Mode request (devnet only): may be settled by /demo-settle without a payment. */
   demo: boolean
+  /** A shareable payment link: stays payable for LINK_TTL_MS instead of a few minutes. */
+  link?: boolean
   /** Swap path: Jupiter requestIds issued for this intent, so /execute can't be pointed at another intent. */
   lockRequestIds: Set<string>
   /** Secret returned only to the creator: lets the merchant cancel. Never part of the public view. */
@@ -84,6 +86,9 @@ export function verifyPayment(intent: Intent, tx: ParsedTx | null, opts: { requi
   if (received < floor) return { ok: false, reason: 'underpaid' }
   return { ok: true, received, payer: tx.signers[0] ?? null }
 }
+
+/** How long a shared payment link stays payable. */
+export const LINK_TTL_MS = 24 * 60 * 60_000
 
 export const newReference = () => getAddressDecoder().decode(randomBytes(32))
 export const newIntentId = () => getBase58Decoder().decode(randomBytes(16))
@@ -143,7 +148,7 @@ export class IntentStore {
       id: newIntentId(),
       reference: newReference(),
       createdAt: now,
-      expiresAt: now + this.ttlMs,
+      expiresAt: now + (input.link ? LINK_TTL_MS : this.ttlMs),
       quoteExpiresAt: now + this.quoteLockMs,
       quotes: [{ tokenAmountAtomic: input.tokenAmountAtomic, from: now, until: null }],
       pendingSignature: null,
@@ -404,9 +409,12 @@ export class IntentStore {
    * a charge a merchant screen is showing right now (it has listeners) is never the one expired:
    * flooding a merchant's address can't cancel the charge their customer is about to pay.
    */
-  enforceMerchantCap(merchant: string) {
+  /** Caps a merchant's open requests; links and on-screen charges are counted separately. */
+  enforceMerchantCap(merchant: string, link = false) {
     const max = this.opts.maxOpenPerMerchant ?? 20
-    const open = [...this.intents.values()].filter((i) => i.merchant === merchant && i.status === 'open' && !this.listeners.has(i.id))
+    const open = [...this.intents.values()].filter(
+      (i) => i.merchant === merchant && i.status === 'open' && !!i.link === link && !this.listeners.has(i.id),
+    )
     for (const i of open.slice(0, Math.max(0, open.length - max + 1))) this.transition(i, 'expired')
   }
 

@@ -76,6 +76,18 @@ describe('POST /api/intents', () => {
     expect(body.merchant.label).toBe('9WzD…AWWM')
   })
 
+  it('keeps a payment link payable for 24 hours, and a QR charge for 10 minutes', async () => {
+    const { post } = setup()
+    const before = Date.now()
+    const charge = await createIntent(post)
+    expect(charge.body.link).toBe(false)
+    expect(charge.body.expiresAt - before).toBeLessThanOrEqual(10 * 60_000 + 1_000)
+    const link = await createIntent(post, { link: true })
+    expect(link.res.status).toBe(201)
+    expect(link.body.link).toBe(true)
+    expect(link.body.expiresAt - before).toBeGreaterThanOrEqual(24 * 60 * 60_000 - 1_000)
+  })
+
   it('labels SGT-verified merchants with their .skr name', async () => {
     const identity = new IdentityService(fakeSeekerReader({}, { [MERCHANT]: 'ada.skr' }, { [MERCHANT]: [4821n] }))
     const { post } = setup({ identity })

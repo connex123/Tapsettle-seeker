@@ -35,7 +35,7 @@ export default function Receive() {
   const wallet = useWallet()
   const [amount, setAmount] = useState('0')
   const [intent, setIntent] = useState<(IntentView & { cancelToken?: string }) | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'charge' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fx = useFx(settings.fiat)
   const { style: nudgeStyle, nudge } = useNudge()
@@ -52,9 +52,10 @@ export default function Receive() {
       return next
     })
 
-  const charge = async () => {
+  /** A QR charge for someone in front of you, or a payment link to send in a message (24 hours). */
+  const charge = async (link = false) => {
     setError(null)
-    setBusy(true)
+    setBusy(link ? 'link' : 'charge')
     try {
       let m = merchant
       if (!m) m = await connectWallet()
@@ -68,12 +69,13 @@ export default function Receive() {
         cluster: settings.cluster,
         demo: settings.demo && settings.cluster === 'devnet',
         label: settings.demo && !wallet.address ? 'Ada’s Kitchen (demo)' : undefined,
+        link,
       })
       setIntent(created)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : (walletErrorMessage(e) ?? null))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -83,6 +85,11 @@ export default function Receive() {
         initial={intent}
         demo={settings.demo}
         onDone={() => {
+          setIntent(null)
+          setAmount('0')
+        }}
+        onLeave={() => {
+          // A shared link stays payable after you leave this screen; only Cancel link ends it.
           setIntent(null)
           setAmount('0')
         }}
@@ -145,7 +152,9 @@ export default function Receive() {
           <View style={{ minHeight: 20, alignItems: 'center' }}>
             {tokenPreview !== null ? (
               <Text key={asset} style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkMuted }}>
-                {`They pay with any token · you get ${formatToken(tokenPreview, asset)}`}
+                {settings.cluster === 'devnet'
+                  ? `Devnet: they pay in USDC · you get ${formatToken(tokenPreview, asset)}`
+                  : `They pay with any token · you get ${formatToken(tokenPreview, asset)}`}
               </Text>
             ) : (
               <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkFaint }}>
@@ -171,12 +180,28 @@ export default function Receive() {
         <Keypad onKey={press} onClear={() => setAmount('0')} />
       </Reveal>
 
-      {error ? <Banner tone="red" icon="alert-circle" title="Couldn’t create the charge" body={error} /> : null}
+      {error ? <Banner tone="red" icon="alert-circle" title="Couldn’t create the request" body={error} /> : null}
 
       <Reveal i={4}>
-        <Button icon="qr-code" disabled={!(value > 0)} loading={busy} onPress={charge}>
-          {value > 0 ? `Charge ${formatFiat(value, settings.fiat, { compact: true })}` : 'Enter an amount'}
-        </Button>
+        <View style={{ gap: space.sm }}>
+          <Button
+            icon="qr-code"
+            disabled={!(value > 0) || busy !== null}
+            loading={busy === 'charge'}
+            onPress={() => void charge(false)}
+          >
+            {value > 0 ? `Charge ${formatFiat(value, settings.fiat, { compact: true })}` : 'Enter an amount'}
+          </Button>
+          <Button
+            variant="secondary"
+            icon="link-outline"
+            disabled={!(value > 0) || busy !== null}
+            loading={busy === 'link'}
+            onPress={() => void charge(true)}
+          >
+            Send a payment link
+          </Button>
+        </View>
         {!merchant ? (
           <T variant="small" center style={{ marginTop: space.sm }}>
             You’ll connect your wallet to receive the payment.

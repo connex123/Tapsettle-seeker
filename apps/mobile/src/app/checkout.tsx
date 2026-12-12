@@ -1,4 +1,3 @@
-import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
@@ -32,6 +31,7 @@ import {
 import { Reveal, Skeleton, useShake, Enter } from '@/ui/motion'
 import { SlideToConfirm } from '@/ui/slide-to-confirm'
 import { colors, fonts, space } from '@/ui/theme'
+import { ConnectWalletButton } from '@/ui/connect-button'
 
 function QuoteRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -271,10 +271,10 @@ export default function CheckoutScreen() {
               <IconBubble icon="wallet" tone="brand" />
               <View style={{ flex: 1 }}>
                 <T variant="h3">Connect to pay</T>
-                <T variant="small">Use your Seeker’s built-in wallet.</T>
+                <T variant="small">Your Seeker’s wallet, Phantom, Solflare or any Solana wallet on this phone.</T>
               </View>
             </Row>
-            <SeekerConnectButton
+            <ConnectWalletButton
               onPress={async () => {
                 setConnectError(null)
                 try {
@@ -283,8 +283,6 @@ export default function CheckoutScreen() {
                   setConnectError(walletErrorMessage(e))
                 }
               }}
-              style={{ height: 56 }}
-              theme="light"
             />
             {connectError ? (
               <T variant="small" style={{ color: colors.redText }}>
@@ -315,6 +313,12 @@ export default function CheckoutScreen() {
             {c.payableError ? <Banner tone="red" icon="alert-circle" title={c.payableError} /> : null}
             {c.payable ? (
               <TokenPicker data={c.payable} selected={c.token?.mint ?? null} onSelect={c.setChosenMint} />
+            ) : null}
+            {c.payable && c.req?.cluster === 'devnet' ? (
+              <T variant="small" style={{ marginTop: space.sm }}>
+                Devnet is Solana’s test network and has no token swaps, so only devnet USDC can pay here. On mainnet you
+                can pay with SOL or any listed token you hold: TapSettle swaps it into what the merchant receives.
+              </T>
             ) : null}
           </Reveal>
 

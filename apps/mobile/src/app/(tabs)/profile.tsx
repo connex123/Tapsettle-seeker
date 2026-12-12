@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { useQuery } from '@tanstack/react-query'
 import * as Clipboard from 'expo-clipboard'
 import Constants from 'expo-constants'
@@ -42,6 +41,7 @@ import {
   T,
   Title,
 } from '@/ui/kit'
+import { ConnectWalletButton } from '@/ui/connect-button'
 import { Logo } from '@/ui/logo'
 import { PressableScale, Reveal, Enter } from '@/ui/motion'
 import { colors, fonts, space } from '@/ui/theme'
@@ -143,7 +143,13 @@ export default function Profile() {
       setMessage(
         r.sgt.verified
           ? { tone: 'profit', text: r.badge ?? 'Verified Seeker' }
-          : { tone: 'amber', text: 'Wallet verified, but it holds no Seeker Genesis Token.' },
+          : {
+              tone: 'amber',
+              text:
+                wallet.seekerWallet === 'certified'
+                  ? 'Wallet verified, but it holds no Seeker Genesis Token.'
+                  : 'Wallet verified. The Seeker badge and 0% fee need a Seeker Genesis Token, which only Seeker phones get.',
+            },
       )
       void identity.refetch()
     } catch (e) {
@@ -235,7 +241,7 @@ export default function Profile() {
                 loading={verifying}
                 onPress={verify}
               >
-                Verify my Seeker
+                {wallet.seekerWallet === 'certified' ? 'Verify my Seeker' : 'Verify wallet'}
               </Button>
             )}
           </InkCard>
@@ -247,10 +253,10 @@ export default function Profile() {
                 Connect your wallet
               </T>
               <T variant="small" center>
-                Uses your Seeker’s built-in wallet, or any Solana wallet on this phone.
+                Your Seeker’s built-in wallet, or Phantom, Solflare or any Solana wallet on this phone.
               </T>
             </View>
-            <SeekerConnectButton enabled={!wallet.busy} onPress={connect} style={{ height: 56 }} theme="light" />
+            <ConnectWalletButton disabled={wallet.busy} onPress={() => void connect()} />
           </Glass>
         )}
       </Reveal>

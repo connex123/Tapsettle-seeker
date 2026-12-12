@@ -12,8 +12,9 @@ import { PAYER, fakeChain } from './helpers.js'
 const MERCHANT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const sig = () => getBase58Decoder().decode(randomBytes(64))
 
-function baseIntent(store: IntentStore, amount = 10_950_000n): Intent {
+function baseIntent(store: IntentStore, amount = 10_950_000n, link = false): Intent {
   return store.create({
+    link,
     merchant: MERCHANT,
     merchantIdentity: { address: MERCHANT, skr: 'ada.skr', sgt: { verified: true, memberNumber: 4821, devPreview: false }, label: 'ada.skr' },
     cluster: 'mainnet',
@@ -296,6 +297,16 @@ describe('IntentStore', () => {
     for (let k = 0; k < 19; k++) baseIntent(store)
     store.enforceMerchantCap(MERCHANT)
     expect(first.status).toBe('expired')
+  })
+
+  it('counts payment links apart from charges, so new charges never cancel a shared link', () => {
+    const { store } = setup()
+    const link = baseIntent(store, 10_950_000n, true)
+    for (let k = 0; k < 40; k++) {
+      store.enforceMerchantCap(MERCHANT)
+      baseIntent(store)
+    }
+    expect(link.status).toBe('open')
   })
 
   it('never expires the charge a merchant screen is watching, however many requests name them', () => {

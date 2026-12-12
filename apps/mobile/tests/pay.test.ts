@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDirectTransfer } from '../src/features/pay/direct'
 import { payDirect, paySwap, type WalletPort } from '../src/features/pay/flow'
 import { checkAgainstIntent, networkIssue, paymentMode, withModeIssue } from '../src/features/pay/guard'
+import { extractPaymentUri, paymentLink, paymentLinkMessage } from '../src/features/links/payment-link'
 import { parsePaymentUri, UriError } from '../src/features/pay/uri'
 import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
 import { createApi, type IntentView } from '../src/lib/api'
@@ -391,5 +392,28 @@ describe('receipts per wallet', () => {
     expect(receiptsFor(list, { sample: false, address: PAYER, cluster: 'mainnet' })).toEqual([list[1]])
     expect(receiptsFor(list, { sample: false, address: PAYER, cluster: 'devnet' })).toEqual([list[3]])
     expect(receiptsFor(list, { sample: false, address: null, cluster: 'mainnet' })).toEqual([])
+  })
+})
+
+describe('payment links', () => {
+  const uri = `solana:9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM?amount=2&spl-token=4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU&reference=Ref1&label=Ada%27s%20Kitchen&memo=tapsettle%3AUSD%3A2%3Aabc`
+
+  it('round-trips a request through the shareable web link', () => {
+    const link = paymentLink(uri)
+    expect(link.startsWith('https://connex123.github.io/Tapsettle-seeker/pay/#')).toBe(true)
+    expect(link).not.toMatch(/\s/)
+    expect(extractPaymentUri(link)).toBe(uri)
+  })
+
+  it('finds the request inside a whole shared message', () => {
+    const msg = paymentLinkMessage({ label: 'Ada', fiatDisplay: '$2.00', uri })
+    expect(extractPaymentUri(msg)).toBe(uri)
+    expect(extractPaymentUri(`pay me: ${uri} thanks`)).toBe(uri)
+  })
+
+  it('returns null for text with no request', () => {
+    expect(extractPaymentUri('')).toBeNull()
+    expect(extractPaymentUri('hello there')).toBeNull()
+    expect(extractPaymentUri('https://example.com/pay/#not-a-request')).toBeNull()
   })
 })

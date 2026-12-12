@@ -21,6 +21,8 @@ const CreateBody = z.object({
   label: z.string().trim().min(1).max(40).optional(),
   cluster: z.enum(['mainnet', 'devnet']).default('mainnet'),
   demo: z.boolean().default(false),
+  /** A payment link to share in a message: payable for 24 hours rather than 10 minutes. */
+  link: z.boolean().default(false),
 })
 const Signature = z.string().refine((s) => isSignature(s), { message: 'Invalid transaction signature' })
 const ClaimBody = z.object({ signature: Signature })
@@ -90,6 +92,7 @@ export function intentView(i: Intent) {
     payer: i.payer,
     paidAt: i.paidAt,
     demo: i.demo,
+    link: !!i.link,
     attribution: ATTRIBUTION,
   }
 }
@@ -127,7 +130,7 @@ export function intentRoutes(deps: Deps) {
         priceIntent(deps, body.settlementAsset, body.fiat, body.fiatAmount),
         describeMerchant(deps, body.merchant),
       ])
-      deps.intents.enforceMerchantCap(body.merchant)
+      deps.intents.enforceMerchantCap(body.merchant, body.link)
       const intent = deps.intents.create({
         merchant: body.merchant,
         merchantIdentity: identity,
@@ -140,6 +143,7 @@ export function intentRoutes(deps: Deps) {
         fiatAmount: body.fiatAmount,
         label: body.label ?? identity.label,
         demo: body.demo,
+        link: body.link,
       })
       // The cancel token goes to the creator only, never into the public view or the QR.
       return c.json({ ...intentView(intent), cancelToken: intent.cancelToken }, 201)

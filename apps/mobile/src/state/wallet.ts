@@ -5,10 +5,14 @@ import { map } from 'nanostores'
 import { api } from '@/lib/api'
 import { signatureFrom } from '@/lib/signed-message'
 
+import { mwaConnect, mwaForget, mwaSaved, mwaTransact } from './mwa'
 import { $settings, setDemo, updateSettings } from './settings'
 
 /**
- * Wallet via Seeker Connect (the Seeker's built-in wallet, or any Mobile Wallet Adapter wallet).
+ * Two ways to the wallet, picked when connecting:
+ * - Seeker Connect, for the Seeker's own certified wallet (Seeker-branded flow).
+ * - Plain Mobile Wallet Adapter (./mwa), for every other wallet on any Android phone. Other wallets
+ *   refuse Seeker Connect's token replay, which made every payment read as "declined".
  * identity.uri must be https; it is the TapSettle site, which also hosts the icon (A7).
  */
 export const DAPP_IDENTITY = {
@@ -19,18 +23,31 @@ export const DAPP_IDENTITY = {
 
 type WalletState = {
   address: string | null
+  /** Which path reaches the wallet: the Seeker's own wallet, or any other Android wallet. */
+  via: 'seeker' | 'mwa' | null
+  /** Is this a Seeker with its own wallet ('certified')? Drives Seeker-branded UI; null until probed. */
+  seekerWallet: 'certified' | 'other' | 'none' | null
   supportsSignAndSend: boolean
   busy: boolean
   ready: boolean
 }
 
-export const $wallet = map<WalletState>({ address: null, supportsSignAndSend: true, busy: false, ready: false })
+export const $wallet = map<WalletState>({
+  address: null,
+  via: null,
+  seekerWallet: null,
+  supportsSignAndSend: true,
+  busy: false,
+  ready: false,
+})
 
 let configuredFor: string | null = null
 let configuring: Promise<void> | null = null
 
+const chainNow = () => ($settings.get().cluster === 'devnet' ? 'solana:devnet' : 'solana:mainnet')
+
 async function ensureConfigured() {
-  const chain = $settings.get().cluster === 'devnet' ? 'solana:devnet' : 'solana:mainnet'
+  const chain = chainNow()
   if (configuredFor === chain && configuring) return configuring
   configuredFor = chain
   configuring = SeekerConnect.configure({ identity: DAPP_IDENTITY, chain })
@@ -45,19 +62,43 @@ async function ensureConfigured() {
 
 /** Silent restore on launch: reads the cached authorization, never opens the wallet. */
 export async function restoreWallet() {
+  if ($wallet.get().seekerWallet === null) {
+    void ensureConfigured()
+      .then(seekerWalletHere)
+      .then((v) => $wallet.setKey('seekerWallet', v))
+      .catch(() => undefined)
+  }
   const s = $settings.get()
   if (s.demo || !s.walletAutoRestore) {
-    $wallet.set({ ...$wallet.get(), address: null, ready: true })
+    $wallet.set({ ...$wallet.get(), address: null, via: null, ready: true })
+    return
+  }
+  // Any-Android wallet: the address is the same on every network, and each launch re-authorizes
+  // for the current one, so it stays connected across a network switch.
+  const mwa = mwaSaved()
+  if (mwa) {
+    $wallet.set({
+      ...$wallet.get(),
+      address: mwa.address,
+      via: 'mwa',
+      supportsSignAndSend: mwa.supportsSignAndSend,
+      ready: true,
+    })
     return
   }
   try {
     await ensureConfigured()
     const auth = await SeekerConnect.restore()
     $wallet.setKey('address', auth?.accounts[0]?.address ?? null)
+    // Connected through Seeker Connect before, but not the Seeker's own wallet (an older version did
+    // that): keep the address and move it to the any-wallet path, which authorizes on the next launch.
+    const certified = auth ? (await seekerWalletHere()) === 'certified' : false
+    $wallet.setKey('via', auth ? (certified ? 'seeker' : 'mwa') : null)
     if (auth) $wallet.setKey('supportsSignAndSend', auth.capabilities.supportsSignAndSendTransactions)
   } catch {
     // No wallet, or not configured: disconnected. Never keep an address from another network.
     $wallet.setKey('address', null)
+    $wallet.setKey('via', null)
   } finally {
     $wallet.setKey('ready', true)
   }
@@ -72,13 +113,34 @@ export async function connectWallet(): Promise<string | null> {
       configuring = null
     }
     await ensureConfigured()
-    const auth = await SeekerConnect.connect()
-    const address = auth.accounts[0]?.address ?? null
-    $wallet.set({ ...$wallet.get(), address, supportsSignAndSend: auth.capabilities.supportsSignAndSendTransactions })
+    if ((await seekerWalletHere()) === 'certified') {
+      mwaForget()
+      const auth = await SeekerConnect.connect()
+      const address = auth.accounts[0]?.address ?? null
+      $wallet.set({
+        ...$wallet.get(),
+        address,
+        via: address ? 'seeker' : null,
+        supportsSignAndSend: auth.capabilities.supportsSignAndSendTransactions,
+      })
+      updateSettings({ walletAutoRestore: true })
+      return address
+    }
+    const auth = await mwaConnect(DAPP_IDENTITY, chainNow())
+    $wallet.set({ ...$wallet.get(), address: auth.address, via: 'mwa', supportsSignAndSend: auth.supportsSignAndSend })
     updateSettings({ walletAutoRestore: true })
-    return address
+    return auth.address
   } finally {
     $wallet.setKey('busy', false)
+  }
+}
+
+/** Is the Seeker's own wallet the one a connect would reach? Never launches anything. */
+async function seekerWalletHere(): Promise<'certified' | 'other' | 'none'> {
+  try {
+    return await SeekerConnect.walletAvailability()
+  } catch {
+    return 'other'
   }
 }
 
@@ -86,6 +148,8 @@ export async function disconnectWallet() {
   // Forget the wallet locally first, and stop launch or a network switch from restoring it.
   // The SDK keeps one authorization per network, so without this a wallet could come back.
   $wallet.setKey('address', null)
+  $wallet.setKey('via', null)
+  mwaForget()
   updateSettings({ sessionToken: null, walletAutoRestore: false })
   try {
     await SeekerConnect.disconnect()
@@ -124,15 +188,12 @@ export async function switchCluster(cluster: 'mainnet' | 'devnet'): Promise<'ok'
 }
 
 export const walletPort = {
+  /** One wallet launch for every request, in order, whichever path the wallet uses. */
   async transact(requests: SeekerRequest[]) {
+    if ($wallet.get().via === 'mwa') return mwaTransact(DAPP_IDENTITY, chainNow(), requests, $wallet.get().address)
     await ensureConfigured()
     return SeekerConnect.transact(requests)
   },
-}
-
-export async function signTransactions(payloads: Uint8Array[]) {
-  await ensureConfigured()
-  return SeekerConnect.signTransactions(payloads)
 }
 
 /**
@@ -147,11 +208,13 @@ export async function signTransactions(payloads: Uint8Array[]) {
 export async function verifySeeker() {
   const address = $wallet.get().address ?? (await connectWallet())
   if (!address) throw new Error('Connect a wallet first.')
-  await ensureConfigured()
   const issued = await api.siwsNonce(address)
   if (!issued.message) throw new Error('The server did not return a sign-in message.')
   const message = new TextEncoder().encode(issued.message)
-  const [signed] = await SeekerConnect.signMessages([address], [message])
+  const [[signed] = []] = await walletPort.transact([
+    { method: 'signMessages', addresses: [address], payloads: [message] },
+  ])
+  if (!signed) throw new Error('Your wallet returned no signature.')
   const signature = signatureFrom(message, signed)
   const verified = await api.siwsVerify({
     address,
@@ -174,11 +237,13 @@ export function walletErrorMessage(e: unknown): string | null {
     case 'request-declined':
       return 'Your wallet declined to sign.'
     case 'no-wallet-found':
-      return 'No Solana wallet found on this phone.'
+      return 'No Solana wallet found on this phone. Install one, like Phantom or Solflare, then try again.'
     case 'association-failed':
       return 'Couldn’t reach your wallet. Try again.'
     case 'session-closed':
       return 'The wallet closed before finishing. It may still have gone through: check your wallet’s activity before trying again.'
+    case 'account-changed':
+      return (e as Error).message
     case 'wallet-error':
       return 'Your wallet reported an error. Try again.'
     case 'not-configured':
