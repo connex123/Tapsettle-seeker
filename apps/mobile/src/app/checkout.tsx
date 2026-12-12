@@ -298,7 +298,7 @@ export default function CheckoutScreen() {
           {c.isDemoPayer ? (
             <Reveal i={2}>
               <Pill tone="amber" icon="flask-outline">
-                Sample wallet — connect yours in Profile for a real signature
+                Sample wallet · no real funds move
               </Pill>
             </Reveal>
           ) : null}

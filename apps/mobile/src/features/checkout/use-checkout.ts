@@ -255,7 +255,7 @@ export function useCheckout(uri: string) {
     const reclaim = plan?.selected ?? []
     const labels = [
       ...(reclaim.length ? ['Recovering trapped SOL'] : []),
-      'Approve in your wallet',
+      demo ? 'Sample wallet approves' : 'Approve in your wallet',
       'Paying the merchant',
       'Verified on-chain',
     ]
