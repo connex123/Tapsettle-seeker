@@ -14,6 +14,8 @@ export type Settings = {
   /** A1: trapped-SOL prompt already shown for these wallets. */
   recoverPromptedFor: string[]
   sessionToken: string | null
+  /** The wallet that last proved ownership (Verify): shown as verified until it disconnects. */
+  verifiedAddress: string | null
   /** UI sound effects and haptic feedback. */
   sounds: boolean
   haptics: boolean
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   onboarded: false,
   recoverPromptedFor: [],
   sessionToken: null,
+  verifiedAddress: null,
   sounds: true,
   haptics: true,
   walletAutoRestore: true,

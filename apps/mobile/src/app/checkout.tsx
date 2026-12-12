@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated'
 import { useMoney } from '@/data/hooks'
 import { ShortfallSheet } from '@/features/checkout/shortfall-sheet'
 import { TokenPicker } from '@/features/checkout/token-picker'
+import { requestFromParams } from '@/features/links/payment-link'
 import { useCheckout } from '@/features/checkout/use-checkout'
 import { GUARD_MESSAGES, MODE_ISSUES } from '@/features/pay/guard'
 import { explorerTx, formatSol, formatToken, shortAddress } from '@/lib/format'
@@ -45,8 +46,10 @@ function QuoteRow({ label, value, strong }: { label: string; value: string; stro
 export default function CheckoutScreen() {
   // from: 'charge' = the merchant's own phone simulated a payer, so Done returns to the live charge;
   // 'fake' = the Pay showcase's swapped-sticker demo.
-  const { uri, from } = useLocalSearchParams<{ uri: string; from?: 'charge' | 'fake' }>()
-  const c = useCheckout(String(uri ?? ''))
+  const params = useLocalSearchParams<Record<string, string>>()
+  const from = params.from as 'charge' | 'fake' | undefined
+  // A payment link arrives as `r` (base64url); scans and pastes as `uri`. Either way, whole.
+  const c = useCheckout(requestFromParams(params))
   const money = useMoney()
   const [connectError, setConnectError] = useState<string | null>(null)
   const { style: shakeStyle, shake } = useShake()

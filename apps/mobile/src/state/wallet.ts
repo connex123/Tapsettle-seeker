@@ -2,7 +2,9 @@ import { SeekerConnect, type SeekerRequest } from '@solana-mobile/seeker-connect
 import { useStore } from '@nanostores/react'
 import { map } from 'nanostores'
 
+import { submitSigned, type ChainPort } from '@/features/pay/submit'
 import { api } from '@/lib/api'
+import { rpcFor } from '@/lib/rpc'
 import { signatureFrom } from '@/lib/signed-message'
 
 import { mwaConnect, mwaForget, mwaSaved, mwaTransact } from './mwa'
@@ -150,7 +152,7 @@ export async function disconnectWallet() {
   $wallet.setKey('address', null)
   $wallet.setKey('via', null)
   mwaForget()
-  updateSettings({ sessionToken: null, walletAutoRestore: false })
+  updateSettings({ sessionToken: null, verifiedAddress: null, walletAutoRestore: false })
   try {
     await SeekerConnect.disconnect()
   } catch {
@@ -187,10 +189,58 @@ export async function switchCluster(cluster: 'mainnet' | 'devnet'): Promise<'ok'
   return had && !$wallet.get().address ? 'reconnect' : 'ok'
 }
 
+function chainPort(): ChainPort {
+  const rpc = rpcFor($settings.get().cluster)
+  return {
+    send: (wire) =>
+      rpc
+        .sendTransaction(wire as never, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 5n })
+        .send()
+        .then(String),
+    status: async (sig) => {
+      const { value } = await rpc.getSignatureStatuses([sig as never]).send()
+      const st = value[0]
+      if (!st) return null
+      if (st.err) return 'failed'
+      return st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized' ? 'confirmed' : null
+    },
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  }
+}
+
+/**
+ * Any-Android wallets only sign; TapSettle submits. Asked to sign *and send*, Phantom and others
+ * can stall on "connect" and never show the transaction (they submit through their own RPC, which
+ * may be on another network). Signing alone works everywhere, and the app sends to the network
+ * the payment is on. The wallet launch closes before anything is sent, so the app is in front.
+ */
+async function signThenSubmit(requests: SeekerRequest[]): Promise<Uint8Array[][]> {
+  const asSign: SeekerRequest[] = requests.map((r) =>
+    r.method === 'signAndSendTransactions' ? { method: 'signTransactions', payloads: r.payloads } : r,
+  )
+  const results = await mwaTransact(DAPP_IDENTITY, chainNow(), asSign, $wallet.get().address)
+  const out: Uint8Array[][] = []
+  for (let k = 0; k < requests.length; k++) {
+    const r = requests[k]!
+    const signed = results[k] ?? []
+    if (r.method !== 'signAndSendTransactions') {
+      out.push(signed)
+      continue
+    }
+    if (signed.length !== r.payloads.length) throw new Error('Your wallet didn’t sign every step. Nothing was sent.')
+    out.push(
+      await submitSigned(chainPort(), signed, {
+        waitBetween: r.options?.waitForCommitmentToSendNextTransaction ?? true,
+      }),
+    )
+  }
+  return out
+}
+
 export const walletPort = {
   /** One wallet launch for every request, in order, whichever path the wallet uses. */
   async transact(requests: SeekerRequest[]) {
-    if ($wallet.get().via === 'mwa') return mwaTransact(DAPP_IDENTITY, chainNow(), requests, $wallet.get().address)
+    if ($wallet.get().via === 'mwa') return signThenSubmit(requests)
     await ensureConfigured()
     return SeekerConnect.transact(requests)
   },
@@ -222,7 +272,7 @@ export async function verifySeeker() {
     signature: Array.from(signature),
     signedMessage: Array.from(message),
   })
-  updateSettings({ sessionToken: verified.token })
+  updateSettings({ sessionToken: verified.token, verifiedAddress: address })
   return verified
 }
 
@@ -244,8 +294,11 @@ export function walletErrorMessage(e: unknown): string | null {
       return 'The wallet closed before finishing. It may still have gone through: check your wallet’s activity before trying again.'
     case 'account-changed':
       return (e as Error).message
-    case 'wallet-error':
-      return 'Your wallet reported an error. Try again.'
+    case 'wallet-error': {
+      const detail = e instanceof Error ? e.message.replace(/\s+/g, ' ').trim().slice(0, 140) : ''
+      console.warn('Wallet error', e)
+      return detail ? `Your wallet stopped the request: ${detail}` : 'Your wallet reported an error. Try again.'
+    }
     case 'not-configured':
     case 'no-activity':
       return 'Couldn’t open your wallet. Try again.'

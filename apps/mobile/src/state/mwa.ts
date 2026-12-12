@@ -92,33 +92,28 @@ export function mwaError(e: unknown): unknown {
         return new WalletError('wallet-error', e.message)
     }
   }
-  // The native module rejects a cancelled launch with a plain error.
-  const m = e instanceof Error ? e.message : ''
-  if (/cancel/i.test(m)) return new WalletError('cancelled', m)
+  // Anything else the native module or wallet says: keep the wallet's own words, so a failure is
+  // never silent (treating every "cancel" as the user backing out hid real errors).
+  if (e instanceof Error && e.name === 'NotSentError') return e
+  const m = e instanceof Error ? e.message : String(e)
   if (/no (compatible )?wallet|activity not found|ActivityNotFound/i.test(m))
     return new WalletError('no-wallet-found', m)
-  return e
+  return new WalletError('wallet-error', m)
 }
 
 function isAuthorizationFailure(e: unknown) {
   return e instanceof SolanaMobileWalletAdapterProtocolError && e.code === -1
 }
 
-async function remember(wallet: MobileWallet, auth: AuthorizationResult, chain: Chain): Promise<MwaAuth> {
+async function remember(auth: AuthorizationResult, chain: Chain): Promise<MwaAuth> {
   const first = auth.accounts[0]
   if (!first) throw new WalletError('authorization-declined', 'The wallet shared no account.')
-  let supportsSignAndSend = true
-  try {
-    const caps = await wallet.getCapabilities()
-    supportsSignAndSend = caps.supports_sign_and_send_transactions !== false
-  } catch {
-    // Older wallets: assume the mandatory MWA 2 method is there.
-  }
+  // Signing only: TapSettle submits transactions itself, so no wallet capability check is needed.
   const next: MwaAuth = {
     address: addressFromB64(first.address),
     authToken: auth.auth_token,
     chain,
-    supportsSignAndSend,
+    supportsSignAndSend: true,
   }
   save(next)
   return next
@@ -133,13 +128,13 @@ async function authorize(wallet: MobileWallet, identity: MwaIdentity, chain: Cha
   if (prior) {
     try {
       const auth = await wallet.authorize({ identity, chain, auth_token: prior.authToken })
-      return await remember(wallet, auth, chain)
+      return await remember(auth, chain)
     } catch (e) {
       if (!isAuthorizationFailure(e)) throw e
     }
   }
   const auth = await wallet.authorize({ identity, chain })
-  return remember(wallet, auth, chain)
+  return remember(auth, chain)
 }
 
 async function launch<T>(run: (wallet: MobileWallet) => Promise<T>): Promise<T> {
