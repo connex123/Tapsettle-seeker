@@ -1,0 +1,7 @@
+{
+  "name": "tapsettle-hce",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phone-to-phone Tap to pay: the merchant's phone acts as an NFC tag carrying the live charge link.",
+  "main": "index.ts"
+}

@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Linking, Share, Text, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
+import Ionicons from '@expo/vector-icons/Ionicons'
+
 import { useCountdown, useIntentStream } from '@/data/hooks'
+import { openNfcSettings } from '@/features/pay/nfc'
 import { api, type IntentView } from '@/lib/api'
 import { explorerTx, formatToken, shortAddress } from '@/lib/format'
 import { notify } from '@/lib/notify'
@@ -24,10 +27,12 @@ import {
   SgtBadge,
   T,
 } from '@/ui/kit'
-import { PulseDot, Reveal, Enter } from '@/ui/motion'
+import { PressableScale, PulseDot, Reveal, Enter } from '@/ui/motion'
 import { QrFrame } from '@/ui/qr-frame'
 import { Ring } from '@/ui/ring'
 import { colors, fonts, space } from '@/ui/theme'
+
+import { useTapBroadcast, type TapState } from './tap-broadcast'
 
 const QR = 220
 
@@ -56,6 +61,37 @@ function Status({ status, connected }: { status: IntentView['status']; connected
   )
 }
 
+function TapLine({ state, tapped }: { state: TapState; tapped: boolean }) {
+  if (state === 'unsupported') return null
+  if (state === 'off') {
+    return (
+      <PressableScale onPress={() => void openNfcSettings()} accessibilityRole="button">
+        <Row gap={6} style={{ justifyContent: 'center' }}>
+          <Ionicons name="radio-outline" size={15} color={colors.textMuted} />
+          <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary }}>
+            Turn on NFC to let payers tap their phone
+          </Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+        </Row>
+      </PressableScale>
+    )
+  }
+  return (
+    <Row gap={6} style={{ justifyContent: 'center', paddingHorizontal: space.md }}>
+      <Ionicons
+        name={tapped ? 'checkmark-circle' : 'radio-outline'}
+        size={15}
+        color={tapped ? colors.profit : colors.text}
+      />
+      <Text
+        style={{ fontFamily: fonts.medium, fontSize: 13, color: tapped ? colors.profitText : colors.textSecondary }}
+      >
+        {tapped ? 'The payer’s phone has the charge' : 'Or they can tap their phone to the back of this one'}
+      </Text>
+    </Row>
+  )
+}
+
 export function ChargeView({
   initial,
   demo,
@@ -75,6 +111,7 @@ export function ChargeView({
   const seconds = useCountdown(intent?.quoteExpiresAt)
   const recorded = useRef(false)
   const lastStatus = useRef(intent?.status)
+  const tap = useTapBroadcast(intent?.uri ?? null, intent?.status === 'open')
 
   // Keep the price lock fresh while the QR is on screen (30 s, refreshed by the backend).
   useEffect(() => {
@@ -184,7 +221,7 @@ export function ChargeView({
         <Glass strong padding={space.xl}>
           <View style={{ alignItems: 'center', gap: space.lg }}>
             <View style={{ alignItems: 'center', gap: 2 }}>
-              <T variant="overline">Scan to pay</T>
+              <T variant="overline">{tap.state === 'on' ? 'Scan or tap to pay' : 'Scan to pay'}</T>
               <Text
                 style={{
                   fontFamily: fonts.display,
@@ -210,7 +247,10 @@ export function ChargeView({
                 </Button>
               </View>
             ) : (
-              <Status status={intent.status} connected={connected} />
+              <View style={{ gap: space.sm }}>
+                <Status status={intent.status} connected={connected} />
+                {intent.status === 'open' ? <TapLine state={tap.state} tapped={tap.tapped} /> : null}
+              </View>
             )}
             <Row style={{ alignSelf: 'stretch', justifyContent: 'center' }}>
               <Ring seconds={seconds} total={30} />

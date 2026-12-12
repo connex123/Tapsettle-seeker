@@ -187,9 +187,9 @@ export default function Pay() {
             <Glass strong padding={space.xl}>
               <View style={{ alignItems: 'center', gap: space.md }}>
                 <NfcWaves size={150} />
-                <T variant="h3">Hold near the payment tag</T>
+                <T variant="h3">Hold to the merchant’s phone</T>
                 <T variant="small" center>
-                  Keep the top of your phone on the TapSettle sticker.
+                  Back to back with their phone, or on a TapSettle sticker. Hold still for a second.
                 </T>
                 <Button variant="ghost" size="md" onPress={() => void cancelNfc()}>
                   Cancel
@@ -203,13 +203,7 @@ export default function Pay() {
               Scan QR code
             </Button>
             <View style={{ flexDirection: 'row', gap: space.md }}>
-              <ActionTile
-                icon="radio-outline"
-                label="Tap to pay"
-                hint="Hold to an NFC tag"
-                tone="brand"
-                onPress={tap}
-              />
+              <ActionTile icon="radio-outline" label="Tap to pay" hint="Phone or NFC tag" tone="brand" onPress={tap} />
               <ActionTile
                 icon="clipboard-outline"
                 label="Paste link"
