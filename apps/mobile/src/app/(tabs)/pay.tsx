@@ -2,10 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import * as Clipboard from 'expo-clipboard'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
-import { Linking, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useRef, useState, type ComponentProps } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 
-import { cancelNfc, nfcSupported, readPaymentTag } from '@/features/pay/nfc'
+import { cancelNfc, nfcState, openNfcSettings, readPaymentTag } from '@/features/pay/nfc'
 import { Showcase } from '@/features/showcase/showcase'
 import { MarketStrip } from '@/features/wallet/market-strip'
 import { useSettings } from '@/state/settings'
@@ -56,9 +56,10 @@ export default function Pay() {
   const settings = useSettings()
   const [permission, requestPermission] = useCameraPermissions()
   const [focused, setFocused] = useState(false)
-  const [hasNfc, setHasNfc] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [nfcWaiting, setNfcWaiting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [nfcOff, setNfcOff] = useState(false)
   const [hit, setHit] = useState(0)
   const lastScan = useRef(0)
 
@@ -68,15 +69,27 @@ export default function Pay() {
       setError(null)
       return () => {
         setFocused(false)
+        setScanning(false)
         void cancelNfc()
         setNfcWaiting(false)
       }
     }, []),
   )
 
-  useEffect(() => {
-    void nfcSupported().then(setHasNfc)
-  }, [])
+  /** The camera starts only when asked, after permission. */
+  const startScan = async () => {
+    setError(null)
+    setNfcOff(false)
+    const p = permission?.granted ? permission : await requestPermission()
+    if (p.granted) {
+      feel.select()
+      setScanning(true)
+    } else if (!p.canAskAgain) {
+      setError('Camera access is off for TapSettle. Turn it on in Settings to scan codes.')
+    } else {
+      setError('TapSettle needs the camera to read payment QR codes. Nothing is recorded.')
+    }
+  }
 
   const open = (uri: string, scanned = false) => {
     if (!uri.trim().toLowerCase().startsWith('solana:')) {
@@ -87,7 +100,10 @@ export default function Pay() {
     if (scanned) {
       feel.scan()
       setHit((h) => h + 1)
-      setTimeout(() => router.push({ pathname: '/checkout', params: { uri: uri.trim() } }), 420)
+      setTimeout(() => {
+        setScanning(false)
+        router.push({ pathname: '/checkout', params: { uri: uri.trim() } })
+      }, 420)
     } else {
       router.push({ pathname: '/checkout', params: { uri: uri.trim() } })
     }
@@ -104,6 +120,17 @@ export default function Pay() {
 
   const tap = async () => {
     setError(null)
+    setNfcOff(false)
+    const state = await nfcState()
+    if (state === 'unsupported') {
+      feel.error()
+      return setError('This phone doesn’t have NFC. Scan the QR code or paste the link instead.')
+    }
+    if (state === 'off') {
+      feel.error()
+      return setNfcOff(true)
+    }
+    setScanning(false)
     setNfcWaiting(true)
     feel.sheet()
     try {
@@ -126,93 +153,102 @@ export default function Pay() {
       </Reveal>
 
       <Reveal i={1}>
-        <Showcase />
-      </Reveal>
-
-      <Reveal i={2}>
-        <MarketStrip />
-      </Reveal>
-
-      <Reveal i={3}>
-        <View style={s.viewfinder}>
-          {permission?.granted ? (
-            <>
-              {focused ? (
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  facing="back"
-                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                  onBarcodeScanned={({ data }) => {
-                    const now = Date.now()
-                    if (now - lastScan.current < 2_000) return
-                    lastScan.current = now
-                    open(data, true)
-                  }}
-                />
-              ) : null}
-              <ScannerOverlay active={focused} hit={hit} />
-              <View style={s.scanCaption} pointerEvents="none">
-                <Ionicons name="scan" size={14} color="#fff" />
-                <Text style={s.scanCaptionText}>Point at a TapSettle or Solana Pay code</Text>
-              </View>
-            </>
-          ) : (
-            <View style={s.permission}>
-              <View style={s.permIcon}>
-                <Ionicons name="scan-outline" size={28} color="#fff" />
-              </View>
-              <View style={{ gap: 6, alignItems: 'center' }}>
-                <Text style={[s.permTitle]}>Scan to pay</Text>
-                <Text style={s.permBody}>Allow the camera to read payment QR codes. Nothing is recorded.</Text>
-              </View>
-              <View style={{ alignSelf: 'stretch' }}>
-                {permission && !permission.canAskAgain ? (
-                  // Android won't show the prompt again once it's been denied for good: send them to Settings.
-                  <Button variant="secondary" icon="settings-outline" onPress={() => void Linking.openSettings()}>
-                    Open settings
-                  </Button>
-                ) : (
-                  <Button variant="secondary" icon="camera-outline" onPress={requestPermission}>
-                    Allow camera
-                  </Button>
-                )}
-              </View>
+        {scanning ? (
+          <View style={s.viewfinder}>
+            {focused ? (
+              <CameraView
+                style={StyleSheet.absoluteFill}
+                facing="back"
+                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                onBarcodeScanned={({ data }) => {
+                  const now = Date.now()
+                  if (now - lastScan.current < 2_000) return
+                  lastScan.current = now
+                  open(data, true)
+                }}
+              />
+            ) : null}
+            <ScannerOverlay active={focused} hit={hit} />
+            <PressableScale
+              onPress={() => setScanning(false)}
+              style={s.close}
+              accessibilityRole="button"
+              accessibilityLabel="Stop scanning"
+            >
+              <Ionicons name="close" size={20} color="#fff" />
+            </PressableScale>
+            <View style={s.scanCaption} pointerEvents="none">
+              <Ionicons name="scan" size={14} color="#fff" />
+              <Text style={s.scanCaptionText}>Point at a TapSettle or Solana Pay code</Text>
             </View>
-          )}
-        </View>
+          </View>
+        ) : nfcWaiting ? (
+          <Enter variant="up">
+            <Glass strong padding={space.xl}>
+              <View style={{ alignItems: 'center', gap: space.md }}>
+                <NfcWaves size={150} />
+                <T variant="h3">Hold near the payment tag</T>
+                <T variant="small" center>
+                  Keep the top of your phone on the TapSettle sticker.
+                </T>
+                <Button variant="ghost" size="md" onPress={() => void cancelNfc()}>
+                  Cancel
+                </Button>
+              </View>
+            </Glass>
+          </Enter>
+        ) : (
+          <View style={{ gap: space.md }}>
+            <Button icon="scan" onPress={() => void startScan()}>
+              Scan QR code
+            </Button>
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              <ActionTile
+                icon="radio-outline"
+                label="Tap to pay"
+                hint="Hold to an NFC tag"
+                tone="brand"
+                onPress={tap}
+              />
+              <ActionTile
+                icon="clipboard-outline"
+                label="Paste link"
+                hint="From a message"
+                tone="blue"
+                onPress={paste}
+              />
+            </View>
+          </View>
+        )}
       </Reveal>
 
-      {nfcWaiting ? (
-        <Enter variant="up">
-          <Glass strong padding={space.xl}>
-            <View style={{ alignItems: 'center', gap: space.md }}>
-              <NfcWaves size={150} />
-              <T variant="h3">Hold near the payment tag</T>
-              <T variant="small" center>
-                Keep the top of your phone on the TapSettle sticker.
-              </T>
-              <Button variant="ghost" size="md" onPress={() => void cancelNfc()}>
-                Cancel
+      {nfcOff ? (
+        <Enter variant="fade">
+          <Glass padding={space.md}>
+            <View style={{ gap: space.sm }}>
+              <T variant="label">NFC is turned off</T>
+              <T variant="small">Turn on NFC in your phone’s settings, then tap again.</T>
+              <Button variant="secondary" size="md" icon="settings-outline" onPress={() => void openNfcSettings()}>
+                Open NFC settings
               </Button>
             </View>
           </Glass>
         </Enter>
-      ) : (
-        <Reveal i={4}>
-          <View style={{ flexDirection: 'row', gap: space.md }}>
-            {hasNfc ? (
-              <ActionTile icon="radio-outline" label="Tap to pay" hint="Use an NFC tag" tone="brand" onPress={tap} />
-            ) : null}
-            <ActionTile icon="clipboard-outline" label="Paste link" hint="From a message" tone="blue" onPress={paste} />
-          </View>
-        </Reveal>
-      )}
+      ) : null}
 
       {error ? (
         <Enter variant="fade">
           <Banner tone="amber" icon="information-circle" title={error} />
         </Enter>
       ) : null}
+
+      <Reveal i={2}>
+        <Showcase />
+      </Reveal>
+
+      <Reveal i={3}>
+        <MarketStrip />
+      </Reveal>
     </Screen>
   )
 }
@@ -237,22 +273,15 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(17,18,20,0.6)',
   },
   scanCaptionText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff' },
-  permission: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl },
-  permTitle: { fontFamily: fonts.display, fontSize: 20, color: '#fff', letterSpacing: -0.4 },
-  permIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+  close: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.10)',
-  },
-  permBody: {
-    fontFamily: fonts.regular,
-    fontSize: 14.5,
-    lineHeight: 20,
-    color: colors.onInkMuted,
-    textAlign: 'center',
-    maxWidth: 260,
+    backgroundColor: 'rgba(17,18,20,0.55)',
   },
 })
