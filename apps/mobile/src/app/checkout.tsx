@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
@@ -315,7 +316,13 @@ export default function CheckoutScreen() {
             ) : null}
             {c.payableError ? <Banner tone="red" icon="alert-circle" title={c.payableError} /> : null}
             {c.payable ? (
-              <TokenPicker data={c.payable} selected={c.token?.mint ?? null} onSelect={c.setChosenMint} />
+              <TokenPicker
+                data={c.payable}
+                selected={c.token?.mint ?? null}
+                onSelect={c.setChosenMint}
+                receives={c.asset}
+                swaps={c.cluster === 'mainnet' && !c.isExternal}
+              />
             ) : null}
             {c.payable && c.req?.cluster === 'devnet' ? (
               <T variant="small" style={{ marginTop: space.sm }}>
@@ -359,8 +366,28 @@ export default function CheckoutScreen() {
                   </View>
                 ) : c.quote ? (
                   <Enter variant="fade" style={{ gap: space.md }}>
-                    <QuoteRow label="You pay" value={formatToken(c.quote.inAmountUi, c.token.symbol)} strong />
+                    <Row gap={8}>
+                      <Ionicons name="swap-horizontal" size={16} color={colors.text} />
+                      <T variant="label" style={{ flex: 1 }}>
+                        {`${c.token.symbol} → ${c.asset}, swapped in this payment`}
+                      </T>
+                    </Row>
+                    <QuoteRow label="You pay" value={`≈ ${formatToken(c.quote.inAmountUi, c.token.symbol)}`} strong />
+                    <QuoteRow label="Merchant gets" value={`exactly ${formatToken(c.tokenAmount, c.asset)}`} />
                     <QuoteRow label="Value" value={money(c.quote.inAmountUsd)} />
+                    {Number(c.quote.inAmountUi) > 0 ? (
+                      <QuoteRow
+                        label="Rate"
+                        value={`1 ${c.token.symbol} ≈ ${money.price(c.quote.inAmountUsd / Number(c.quote.inAmountUi))}`}
+                      />
+                    ) : null}
+                    {/* Jupiter reports price impact as a fraction (0.005 = 0.5%); show it once it matters. */}
+                    {Math.abs(c.quote.priceImpactPct) >= 0.005 ? (
+                      <QuoteRow
+                        label="Price impact"
+                        value={`${(Math.abs(c.quote.priceImpactPct) * 100).toFixed(2)}%`}
+                      />
+                    ) : null}
                     {c.quote.referralFeeBps > 0 ? (
                       <QuoteRow
                         label="TapSettle fee"
@@ -371,7 +398,7 @@ export default function CheckoutScreen() {
                     <Row gap={8} style={{ alignItems: 'flex-start' }}>
                       <IconBubble icon="shield-half-outline" tone="blue" size={26} soft />
                       <T variant="small" style={{ flex: 1 }}>
-                        {`Includes ≤${(c.quote.overshootBps / 100).toFixed(2)}% price buffer — the merchant always gets the full amount.${c.quote.gasless ? ' Network fee paid by Jupiter.' : ''}`}
+                        {`Swap by Jupiter. Includes ≤${(c.quote.overshootBps / 100).toFixed(2)}% price buffer, so the merchant always gets the full amount.${c.quote.gasless ? ' Network fee paid by Jupiter.' : ''}`}
                       </T>
                     </Row>
                   </Enter>

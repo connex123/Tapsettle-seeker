@@ -32,7 +32,20 @@ function Check({ on }: { on: boolean }) {
   )
 }
 
-function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: boolean; onPress: () => void; i: number }) {
+function TokenRow({
+  t,
+  selected,
+  onPress,
+  i,
+  receives,
+}: {
+  t: PayableToken
+  selected: boolean
+  onPress: () => void
+  i: number
+  /** What the merchant receives (USDC / SKR): shown as the swap target. */
+  receives: string
+}) {
   const disabled = !t.coversTarget
   const p = useSharedValue(selected ? 1 : 0)
   useEffect(() => {
@@ -63,7 +76,13 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
               {t.isSettlementAsset ? <Pill tone="blue">No swap</Pill> : null}
             </Row>
             <T variant="small" numberOfLines={1}>
-              {disabled ? (t.headline === NO_SWAP_ON_DEVNET ? t.headline : 'Not enough for this bill') : t.headline}
+              {disabled
+                ? t.headline === NO_SWAP_ON_DEVNET
+                  ? t.headline
+                  : 'Not enough for this bill'
+                : t.isSettlementAsset
+                  ? t.headline
+                  : `Auto-swaps to ${receives} · ${t.headline}`}
             </T>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}>
@@ -79,7 +98,17 @@ function TokenRow({ t, selected, onPress, i }: { t: PayableToken; selected: bool
 }
 
 /** The hero option: a token you're in profit on. */
-function FeaturedCard({ t, selected, onPress }: { t: PayableToken; selected: boolean; onPress: () => void }) {
+function FeaturedCard({
+  t,
+  selected,
+  onPress,
+  receives,
+}: {
+  t: PayableToken
+  selected: boolean
+  onPress: () => void
+  receives: string
+}) {
   return (
     <Enter variant="up">
       <PressableScale
@@ -102,7 +131,7 @@ function FeaturedCard({ t, selected, onPress }: { t: PayableToken; selected: boo
             <View style={{ flex: 1 }}>
               <Text style={s.featuredSymbol}>{t.symbol}</Text>
               <T variant="small" style={{ color: colors.profitText }}>
-                Spend gains, keep your stack
+                {`Spend gains · swapped to ${receives} automatically`}
               </T>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
@@ -122,10 +151,16 @@ export function TokenPicker({
   data,
   selected,
   onSelect,
+  receives,
+  swaps,
 }: {
   data: PayableTokens
   selected: string | null
   onSelect: (mint: string) => void
+  /** What the merchant receives (USDC / SKR). */
+  receives: string
+  /** Swaps run on this network (mainnet): explain that any listed token pays. */
+  swaps: boolean
 }) {
   const [showBlocked, setShowBlocked] = useState(false)
   const featured = data.featured && data.featured.coversTarget ? data.featured : null
@@ -133,11 +168,31 @@ export function TokenPicker({
   return (
     <View style={{ gap: space.sm }}>
       <SectionLabel>Pay with</SectionLabel>
+      {swaps ? (
+        <Row gap={8} style={{ alignItems: 'flex-start', paddingHorizontal: 4 }}>
+          <Ionicons name="swap-horizontal" size={15} color={colors.textMuted} style={{ marginTop: 2 }} />
+          <T variant="small" style={{ flex: 1 }}>
+            {`Pick SOL or any token below. TapSettle swaps it in the same payment, so the merchant gets exactly the ${receives} they asked for.`}
+          </T>
+        </Row>
+      ) : null}
       {featured ? (
-        <FeaturedCard t={featured} selected={selected === featured.mint} onPress={() => onSelect(featured.mint)} />
+        <FeaturedCard
+          t={featured}
+          selected={selected === featured.mint}
+          onPress={() => onSelect(featured.mint)}
+          receives={receives}
+        />
       ) : null}
       {rest.map((t, i) => (
-        <TokenRow key={t.mint} i={i} t={t} selected={selected === t.mint} onPress={() => onSelect(t.mint)} />
+        <TokenRow
+          key={t.mint}
+          i={i}
+          t={t}
+          selected={selected === t.mint}
+          onPress={() => onSelect(t.mint)}
+          receives={receives}
+        />
       ))}
       {data.buckets.blocked.length ? (
         <PressableScale
