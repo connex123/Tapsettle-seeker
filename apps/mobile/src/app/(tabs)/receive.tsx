@@ -154,7 +154,7 @@ export default function Receive() {
               <Text key={asset} style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkMuted }}>
                 {settings.cluster === 'devnet'
                   ? `Devnet: they pay in USDC · you get ${formatToken(tokenPreview, asset)}`
-                  : `They pay with any token · you get ${formatToken(tokenPreview, asset)}`}
+                  : `They pay with SOL or any token · you get exactly ${formatToken(tokenPreview, asset)}`}
               </Text>
             ) : (
               <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: colors.onInkFaint }}>
