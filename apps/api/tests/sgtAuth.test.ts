@@ -187,6 +187,33 @@ describe('identity + SIWS routes', () => {
     expect(await (await app.request('/api/siws/nonce', { method: 'POST' })).json()).not.toHaveProperty('message')
   })
 
+  it('devnet sign-in: the payload names the wallet\'s network, and a wallet-built SIWS message verifies', async () => {
+    const signer = await generateKeyPairSigner()
+    const { deps } = testDeps()
+    deps.identity = new IdentityService(fakeSeekerReader({}, {}, {}))
+    deps.auth = new SgtAuth({ domain: deps.config.siwsDomain, uri: deps.config.siwsUri, sessionSecret: deps.config.sessionSecret, identity: deps.identity })
+    const app = createApp(deps.config, deps)
+    const res = await app.request('/api/siws/nonce', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ cluster: 'devnet' }),
+    })
+    const payload = (await res.json()) as SiwsPayload
+    expect(payload.chainId).toBe('solana:devnet')
+    // What a wallet (or the MWA sign-in fallback) does: build the text for its own account, sign it.
+    const signed = await walletSignIn(signer, payload)
+    const verify = await app.request('/api/siws/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: signer.address, nonce: payload.nonce, ...signed }),
+    })
+    expect(verify.status).toBe(200)
+    const body = await verify.json()
+    expect(body.sgt.verified).toBe(false)
+    expect(body.badge).toBeNull()
+    expect(typeof body.token).toBe('string')
+  })
+
   it('.skr resolve/reverse: primary name, 404 unknown, 400 invalid, 503 on RPC outage', async () => {
     const owner = (await generateKeyPairSigner()).address
     const { deps } = testDeps()

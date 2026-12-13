@@ -5,9 +5,12 @@ import {
   type AuthorizationResult,
   type Chain,
   type MobileWallet,
+  type SignInPayload,
 } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import type { SeekerRequest } from '@solana-mobile/seeker-connect-react-native'
 import { getBase58Decoder, getBase58Encoder, getBase64Decoder, getBase64Encoder } from '@solana/kit'
+
+import { fromAnyB64 } from '@/lib/signed-message'
 
 import { readJson, writeJson } from './storage'
 
@@ -92,33 +95,28 @@ export function mwaError(e: unknown): unknown {
         return new WalletError('wallet-error', e.message)
     }
   }
-  // The native module rejects a cancelled launch with a plain error.
-  const m = e instanceof Error ? e.message : ''
-  if (/cancel/i.test(m)) return new WalletError('cancelled', m)
+  // Anything else the native module or wallet says: keep the wallet's own words, so a failure is
+  // never silent (treating every "cancel" as the user backing out hid real errors).
+  if (e instanceof Error && e.name === 'NotSentError') return e
+  const m = e instanceof Error ? e.message : String(e)
   if (/no (compatible )?wallet|activity not found|ActivityNotFound/i.test(m))
     return new WalletError('no-wallet-found', m)
-  return e
+  return new WalletError('wallet-error', m)
 }
 
 function isAuthorizationFailure(e: unknown) {
   return e instanceof SolanaMobileWalletAdapterProtocolError && e.code === -1
 }
 
-async function remember(wallet: MobileWallet, auth: AuthorizationResult, chain: Chain): Promise<MwaAuth> {
+async function remember(auth: AuthorizationResult, chain: Chain): Promise<MwaAuth> {
   const first = auth.accounts[0]
   if (!first) throw new WalletError('authorization-declined', 'The wallet shared no account.')
-  let supportsSignAndSend = true
-  try {
-    const caps = await wallet.getCapabilities()
-    supportsSignAndSend = caps.supports_sign_and_send_transactions !== false
-  } catch {
-    // Older wallets: assume the mandatory MWA 2 method is there.
-  }
+  // Signing only: TapSettle submits transactions itself, so no wallet capability check is needed.
   const next: MwaAuth = {
     address: addressFromB64(first.address),
     authToken: auth.auth_token,
     chain,
-    supportsSignAndSend,
+    supportsSignAndSend: true,
   }
   save(next)
   return next
@@ -128,18 +126,47 @@ async function remember(wallet: MobileWallet, auth: AuthorizationResult, chain: 
  * Authorize this launch. With a saved token the wallet usually answers silently; a wallet that
  * won't take it (expired, other network, reinstalled) gets a fresh request in the same launch.
  */
-async function authorize(wallet: MobileWallet, identity: MwaIdentity, chain: Chain): Promise<MwaAuth> {
+async function authorize(
+  wallet: MobileWallet,
+  identity: MwaIdentity,
+  chain: Chain,
+  signIn?: SignInPayload,
+): Promise<{ auth: MwaAuth; signInResult: AuthorizationResult['sign_in_result'] }> {
+  const extra = signIn ? { sign_in_payload: signIn } : {}
   const prior = saved
   if (prior) {
     try {
-      const auth = await wallet.authorize({ identity, chain, auth_token: prior.authToken })
-      return await remember(wallet, auth, chain)
+      const res = await wallet.authorize({ identity, chain, auth_token: prior.authToken, ...extra })
+      return { auth: await remember(res, chain), signInResult: res.sign_in_result }
     } catch (e) {
       if (!isAuthorizationFailure(e)) throw e
     }
   }
-  const auth = await wallet.authorize({ identity, chain })
-  return remember(wallet, auth, chain)
+  const res = await wallet.authorize({ identity, chain, ...extra })
+  return { auth: await remember(res, chain), signInResult: res.sign_in_result }
+}
+
+export type MwaSignIn = { address: string; signedMessage: Uint8Array; signature: Uint8Array }
+
+/**
+ * Sign-In-With-Solana in one wallet launch: authorize with the server's sign-in payload, and the
+ * wallet signs it for whichever account it shares (wallets without native sign-in get the same
+ * message through signMessages, done by the adapter in the same launch). Nothing touches the
+ * network while the wallet is open.
+ */
+export function mwaSignIn(identity: MwaIdentity, chain: Chain, payload: SignInPayload): Promise<MwaSignIn> {
+  return launch(async (wallet) => {
+    const { auth, signInResult } = await authorize(wallet, identity, chain, payload)
+    if (!signInResult) throw new WalletError('wallet-error', 'Your wallet didn’t return a sign-in signature.')
+    const signed = fromAnyB64(signInResult.signed_message)
+    const signature = fromAnyB64(signInResult.signature)
+    // Some wallets return the message with the signature appended; keep just the message.
+    const message =
+      signed.length > 64 && signed.slice(-64).every((b, i) => b === signature[i]) ? signed.slice(0, -64) : signed
+    if (signature.length !== 64) throw new WalletError('wallet-error', 'Your wallet returned an unreadable signature.')
+    const address = signInResult.address ? addressFromB64(signInResult.address) : auth.address
+    return { address, signedMessage: message, signature }
+  })
 }
 
 async function launch<T>(run: (wallet: MobileWallet) => Promise<T>): Promise<T> {
@@ -151,7 +178,7 @@ async function launch<T>(run: (wallet: MobileWallet) => Promise<T>): Promise<T> 
 }
 
 export function mwaConnect(identity: MwaIdentity, chain: Chain): Promise<MwaAuth> {
-  return launch((wallet) => authorize(wallet, identity, chain))
+  return launch(async (wallet) => (await authorize(wallet, identity, chain)).auth)
 }
 
 /**
@@ -166,7 +193,7 @@ export function mwaTransact(
   expected: string | null,
 ): Promise<Uint8Array[][]> {
   return launch(async (wallet) => {
-    const auth = await authorize(wallet, identity, chain)
+    const { auth } = await authorize(wallet, identity, chain)
     if (expected && auth.address !== expected) {
       throw new WalletError(
         'account-changed',

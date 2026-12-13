@@ -13,11 +13,18 @@ import { describe, expect, it } from 'vitest'
 import { buildDirectTransfer } from '../src/features/pay/direct'
 import { payDirect, paySwap, type WalletPort } from '../src/features/pay/flow'
 import { checkAgainstIntent, networkIssue, paymentMode, withModeIssue } from '../src/features/pay/guard'
-import { extractPaymentUri, paymentLink, paymentLinkMessage } from '../src/features/links/payment-link'
+import {
+  encodeRequestParam,
+  extractPaymentUri,
+  paymentLink,
+  paymentLinkMessage,
+  requestFromParams,
+} from '../src/features/links/payment-link'
+import { submitSigned, type ChainPort } from '../src/features/pay/submit'
 import { parsePaymentUri, UriError } from '../src/features/pay/uri'
 import { compileToWire, firstSignature, inspectJupiterTransaction, toBase64 } from '../src/features/pay/tx'
 import { createApi, type IntentView } from '../src/lib/api'
-import { signatureFrom } from '../src/lib/signed-message'
+import { fromAnyB64, signatureFrom } from '../src/lib/signed-message'
 import { receiptsFor } from '../src/features/receipts/scope'
 import type { Receipt } from '../src/state/receipts'
 import { SKR_MINT, USDC_MINT } from '../src/lib/constants'
@@ -415,5 +422,94 @@ describe('payment links', () => {
     expect(extractPaymentUri('')).toBeNull()
     expect(extractPaymentUri('hello there')).toBeNull()
     expect(extractPaymentUri('https://example.com/pay/#not-a-request')).toBeNull()
+  })
+})
+
+describe('payment link deep links', () => {
+  const uri = `solana:9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM?amount=2&spl-token=4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU&reference=9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM&label=Ada%27s%20Kitchen&memo=tapsettle%3AUSD%3A2%3Aabc`
+
+  it('carries the request whole in the base64url param', () => {
+    const r = encodeRequestParam(uri)
+    expect(r).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(requestFromParams({ r })).toBe(uri)
+    expect(parsePaymentUri(requestFromParams({ r })).mint).toBe('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
+  })
+
+  it('repairs an old-style link the router split at every &', () => {
+    const split = {
+      uri: 'solana:9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM?amount=2',
+      'spl-token': '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+      reference: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+      label: "Ada's Kitchen",
+      memo: 'tapsettle:USD:2:7hXk2mPq9RtWz3Ab',
+    }
+    const req = parsePaymentUri(requestFromParams(split))
+    expect(req.asset).toBe('USDC')
+    expect(req.cluster).toBe('devnet')
+    expect(req.tapsettle?.intentId).toBe('7hXk2mPq9RtWz3Ab')
+  })
+
+  it('passes a whole uri through untouched, and rejects junk', () => {
+    expect(requestFromParams({ uri })).toBe(uri)
+    expect(requestFromParams({ r: 'not base64!' })).toBe('')
+    expect(requestFromParams({})).toBe('')
+  })
+})
+
+describe('submitting wallet-signed transactions (any-Android wallets)', () => {
+  const wire = (fill: number) => {
+    const w = fakeSignedWire([PAYER])
+    for (let i = 0; i < 64; i++) w[1 + i] = fill
+    return w
+  }
+  const port = (over: Partial<ChainPort> = {}) => {
+    const sent: string[] = []
+    const chain: ChainPort = {
+      send: async (b64) => {
+        sent.push(b64)
+        return 'sig'
+      },
+      status: async () => 'confirmed',
+      sleep: async () => {},
+      ...over,
+    }
+    return { chain, sent }
+  }
+
+  it('sends in order, waits between, and returns each fee-payer signature', async () => {
+    const { chain, sent } = port()
+    const sigs = await submitSigned(chain, [wire(1), wire(2)], { waitBetween: true })
+    expect(sent).toEqual([toBase64(wire(1)), toBase64(wire(2))])
+    expect(sigs.map((s) => s[0])).toEqual([1, 2])
+    expect(sigs[0]!.length).toBe(64)
+  })
+
+  it('stops before the payment when a clean-up step fails on-chain', async () => {
+    const { chain, sent } = port({ status: async () => 'failed' })
+    await expect(submitSigned(chain, [wire(1), wire(2)], { waitBetween: true })).rejects.toThrow(/not sent/)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('says nothing was sent when the network refuses (expired approval)', async () => {
+    const { chain } = port({ send: async () => Promise.reject(new Error('Blockhash not found')) })
+    await expect(submitSigned(chain, [wire(1)], { waitBetween: true })).rejects.toThrow(/expired\. Nothing was sent/)
+  })
+
+  it('keeps the signature when the connection drops on the payment itself (it may have landed)', async () => {
+    const { chain } = port({ send: async () => Promise.reject(new TypeError('Network request failed')) })
+    const sigs = await submitSigned(chain, [wire(9)], { waitBetween: true })
+    expect(sigs[0]![0]).toBe(9)
+  })
+})
+
+describe('sign-in result decoding', () => {
+  it('reads both base64 and base64url (the adapter returns the SIWS text base64url-encoded)', () => {
+    const text = 'connex123.github.io wants you to sign in with your Solana account:\n~?>>~'
+    const bytes = new TextEncoder().encode(text)
+    const b64 = btoa(text)
+    const b64url = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    expect(b64url).not.toEqual(b64)
+    expect(fromAnyB64(b64)).toEqual(bytes)
+    expect(fromAnyB64(b64url)).toEqual(bytes)
   })
 })

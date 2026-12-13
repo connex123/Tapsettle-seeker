@@ -9,7 +9,7 @@ import type { IdentityService, SgtStatus } from './identity.js'
 /**
  * Server-side Sign-In-With-Solana + Seeker Genesis Token verification.
  *
- * - The server issues the WHOLE payload (domain, uri, chainId pinned to mainnet, nonce,
+ * - The server issues the WHOLE payload (domain, uri, chainId of the wallet's network, nonce,
  *   issuedAt, expirationTime) and stores it under a single-use nonce for 5 minutes.
  * - Verification consumes the nonce first (Map.delete is atomic in Node's single thread),
  *   derives the verifying key from the address (never from the client), checks the signed
@@ -24,7 +24,8 @@ export type SiwsPayload = {
   uri: string
   statement: string
   version: '1'
-  chainId: 'solana:mainnet'
+  /** The network the app's wallet is authorized for; the Seeker token is always checked on mainnet. */
+  chainId: 'solana:mainnet' | 'solana:devnet'
   nonce: string
   issuedAt: string
   expirationTime: string
@@ -66,7 +67,7 @@ export class SgtAuth {
     return this.opts.now?.() ?? Date.now()
   }
 
-  issue(): SiwsPayload {
+  issue(chainId: SiwsPayload['chainId'] = 'solana:mainnet'): SiwsPayload {
     this.sweep()
     if (this.nonces.size >= (this.opts.maxNonces ?? 10_000)) throw new AuthError('bad_nonce', 'Too many pending sign-ins')
     const issuedAt = new Date(this.now())
@@ -75,7 +76,7 @@ export class SgtAuth {
       uri: this.opts.uri,
       statement: 'Sign in to TapSettle to verify your Seeker.',
       version: '1',
-      chainId: 'solana:mainnet',
+      chainId,
       nonce: randomBytes(16).toString('hex'),
       issuedAt: issuedAt.toISOString(),
       expirationTime: new Date(issuedAt.getTime() + NONCE_TTL_MS).toISOString(),

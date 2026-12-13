@@ -144,11 +144,11 @@ export default function Profile() {
         r.sgt.verified
           ? { tone: 'profit', text: r.badge ?? 'Verified Seeker' }
           : {
-              tone: 'amber',
+              tone: 'profit',
               text:
                 wallet.seekerWallet === 'certified'
-                  ? 'Wallet verified, but it holds no Seeker Genesis Token.'
-                  : 'Wallet verified. The Seeker badge and 0% fee need a Seeker Genesis Token, which only Seeker phones get.',
+                  ? 'Wallet verified. This wallet holds no Seeker Genesis Token, so no Seeker badge.'
+                  : 'Wallet verified: you proved this wallet is yours. The Seeker badge and 0% fee are for Seeker phones only.',
             },
       )
       void identity.refetch()
@@ -233,6 +233,10 @@ export default function Profile() {
                   Verified Seeker Merchant · 0% fee
                 </Pill>
               </View>
+            ) : settings.verifiedAddress === wallet.address ? (
+              <Pill tone="profit" icon="shield-checkmark" solid>
+                Wallet verified
+              </Pill>
             ) : (
               <Button
                 variant="secondary"

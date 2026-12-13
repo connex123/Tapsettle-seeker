@@ -43,9 +43,10 @@ export function identityRoutes(deps: Deps) {
     })
     .post('/api/siws/nonce', async (c) => {
       // Optional { address }: also return the exact text to sign, for an already-connected wallet.
-      const raw = (await c.req.json().catch(() => null)) as { address?: unknown } | null
+      // Optional { cluster }: sign in on the network the wallet is authorized for (devnet or mainnet).
+      const raw = (await c.req.json().catch(() => null)) as { address?: unknown; cluster?: unknown } | null
       const address = raw?.address === undefined ? undefined : parseOr400(SolanaAddress, raw.address, 'address')
-      const payload = deps.auth.issue()
+      const payload = deps.auth.issue(raw?.cluster === 'devnet' ? 'solana:devnet' : 'solana:mainnet')
       return c.json(address ? { ...payload, message: deps.auth.messageFor(payload, address) } : payload)
     })
     .post('/api/siws/verify', async (c) => {
