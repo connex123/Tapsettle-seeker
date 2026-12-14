@@ -17,11 +17,12 @@ import { readJson, writeJson } from './storage'
 /**
  * Plain Mobile Wallet Adapter, for any wallet on any Android phone (Phantom, Solflare, Backpack…).
  *
- * Seeker Connect replays its cached token for every request, and other wallets refuse that replay
- * outright: the wallet opens for a moment and the request comes back "declined" without the user
- * doing anything. So for wallets other than the Seeker's own, each launch authorizes in its own
- * session: with the token the wallet gave us when it can, and when the wallet won't take it, a fresh
- * authorization in the same launch (the user approves once, then signs). One wallet launch either way.
+ * Each wallet launch makes exactly ONE authorize request, a fresh one, then signs in the same
+ * launch. Replaying a saved auth token does not work for TapSettle: Phantom refuses the replay
+ * for apps without a Digital Asset Link (TapSettle has none), and the follow-up authorize in that
+ * same launch shows "Connect" for a moment and is torn down, with nothing to approve. A single
+ * fresh authorize is the path every wallet handles: the wallet shows Connect (or approves silently
+ * for an app it already trusts), then the request, in one launch.
  */
 
 export type MwaIdentity = { name: string; uri: string; icon: string }
@@ -71,6 +72,10 @@ export class WalletError extends Error {
 export function mwaError(e: unknown): unknown {
   if (e instanceof WalletError) return e
   if (e instanceof SolanaMobileWalletAdapterError) {
+    // The wallet's screen went away before the request finished (user backed out, or the wallet
+    // closed itself). Nothing was signed; say so rather than staying silent.
+    if (/cancel/i.test(`${e.code} ${e.message}`) && e.code !== 'ERROR_ASSOCIATION_CANCELLED')
+      return new WalletError('closed-early', e.message)
     switch (e.code) {
       case 'ERROR_WALLET_NOT_FOUND':
         return new WalletError('no-wallet-found', e.message)
@@ -104,10 +109,6 @@ export function mwaError(e: unknown): unknown {
   return new WalletError('wallet-error', m)
 }
 
-function isAuthorizationFailure(e: unknown) {
-  return e instanceof SolanaMobileWalletAdapterProtocolError && e.code === -1
-}
-
 async function remember(auth: AuthorizationResult, chain: Chain): Promise<MwaAuth> {
   const first = auth.accounts[0]
   if (!first) throw new WalletError('authorization-declined', 'The wallet shared no account.')
@@ -122,27 +123,14 @@ async function remember(auth: AuthorizationResult, chain: Chain): Promise<MwaAut
   return next
 }
 
-/**
- * Authorize this launch. With a saved token the wallet usually answers silently; a wallet that
- * won't take it (expired, other network, reinstalled) gets a fresh request in the same launch.
- */
+/** Authorize this launch: one fresh request, never a replayed token (see the note at the top). */
 async function authorize(
   wallet: MobileWallet,
   identity: MwaIdentity,
   chain: Chain,
   signIn?: SignInPayload,
 ): Promise<{ auth: MwaAuth; signInResult: AuthorizationResult['sign_in_result'] }> {
-  const extra = signIn ? { sign_in_payload: signIn } : {}
-  const prior = saved
-  if (prior) {
-    try {
-      const res = await wallet.authorize({ identity, chain, auth_token: prior.authToken, ...extra })
-      return { auth: await remember(res, chain), signInResult: res.sign_in_result }
-    } catch (e) {
-      if (!isAuthorizationFailure(e)) throw e
-    }
-  }
-  const res = await wallet.authorize({ identity, chain, ...extra })
+  const res = await wallet.authorize({ identity, chain, ...(signIn ? { sign_in_payload: signIn } : {}) })
   return { auth: await remember(res, chain), signInResult: res.sign_in_result }
 }
 
@@ -169,11 +157,27 @@ export function mwaSignIn(identity: MwaIdentity, chain: Chain, payload: SignInPa
   })
 }
 
-async function launch<T>(run: (wallet: MobileWallet) => Promise<T>): Promise<T> {
+/**
+ * One wallet launch. The adapter re-wraps anything thrown inside the session as its own error, so
+ * keep the original: our own WalletErrors (wrong account, unreadable signature) and the wallet's
+ * mapped errors reach the screen with their real meaning.
+ */
+export async function launch<T>(
+  run: (wallet: MobileWallet) => Promise<T>,
+  start: typeof transact = transact,
+): Promise<T> {
+  let inner: unknown = null
   try {
-    return await transact(run)
+    return await start(async (wallet) => {
+      try {
+        return await run(wallet)
+      } catch (e) {
+        inner = e
+        throw e
+      }
+    })
   } catch (e) {
-    throw mwaError(e)
+    throw mwaError(inner ?? e)
   }
 }
 
