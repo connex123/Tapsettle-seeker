@@ -341,6 +341,8 @@ export function walletErrorMessage(e: unknown): string | null {
       return 'Couldn’t reach your wallet. Try again.'
     case 'session-closed':
       return 'The wallet closed before finishing. It may still have gone through: check your wallet’s activity before trying again.'
+    case 'closed-early':
+      return 'Your wallet closed before anything was approved. Nothing was signed or sent. Try again.'
     case 'account-changed':
       return (e as Error).message
     case 'wallet-error': {
