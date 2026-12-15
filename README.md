@@ -3,10 +3,18 @@
 **Tap or scan to pay with any token — on Solana Seeker.**
 Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and get USDC or SKR. Payers spend tokens they're in profit on, and if they're a little short, TapSettle covers the gap from wallet clutter and trapped rent.
 
-> Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon. 🚧 Work in progress.
+> Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon.
 
 - 📄 Spec: [`TAPSETTLE_GROKBOT_MASTER.md`](TAPSETTLE_GROKBOT_MASTER.md) · Build plan: [`TAPSETTLE_PLAN.md`](TAPSETTLE_PLAN.md)
 - 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/Tapsettle-seeker](https://connex123.github.io/Tapsettle-seeker)
+
+## Screenshots
+
+Demo mode, from the app's own screens. Every screen with prices or safety data carries the CoinGecko attribution.
+
+| Charge by QR or payment link | Pay with any token | Live CoinGecko markets | Recover trapped SOL |
+|---|---|---|---|
+| <img src="docs/screenshots/receive-payment-link.png" width="200" alt="Receive: a $25 payment link with QR, rate locked in USDC"> | <img src="docs/screenshots/checkout-pay-with-any-token.png" width="200" alt="Checkout: pay a $12.50 bill from a token in profit, auto-swapped to USDC"> | <img src="docs/screenshots/wallet-coingecko-markets.png" width="200" alt="Wallet: SOL, USDC and SKR prices with 7-day charts from CoinGecko"> | <img src="docs/screenshots/recover-trapped-sol.png" width="200" alt="Wallet clean-up: SOL locked in empty token accounts"> |
 
 ## Repo layout
 
