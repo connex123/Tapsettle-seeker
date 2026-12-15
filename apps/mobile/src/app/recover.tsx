@@ -74,6 +74,9 @@ export default function Recover() {
   const [state, setState] = useState<'idle' | 'signing' | 'done' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  // What this recovery returned, fixed at the moment it succeeded: the wallet is re-scanned right
+  // after, and the fresh scan (nothing left to recover) must not turn the result into "+0 SOL".
+  const [done, setDone] = useState<{ lamports: bigint; usd: number } | null>(null)
   const queryClient = useQueryClient()
 
   const scan = useQuery({
@@ -138,6 +141,7 @@ export default function Recover() {
         void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
       }
       setSignature(sig)
+      setDone({ lamports: net, usd })
       setState('done')
     } catch (e) {
       const m = friendlyError(e)
@@ -146,14 +150,14 @@ export default function Recover() {
     }
   }
 
-  if (state === 'done') {
+  if (state === 'done' && done) {
     return (
       <Celebration
         tone="teal"
         icon="sparkles"
         sound="received"
         title="Recovered"
-        amount={`+${formatSol(net)}`}
+        amount={`+${formatSol(done.lamports)}`}
         subtitle={sample ? 'Demo — no real transaction was sent.' : 'Back in your wallet as spendable SOL.'}
         actions={
           <>
@@ -173,7 +177,7 @@ export default function Recover() {
           </>
         }
       >
-        {usd > 0 ? <Pill tone="teal" solid icon="cash-outline">{`≈ ${money(usd)}`}</Pill> : null}
+        {done.usd > 0 ? <Pill tone="teal" solid icon="cash-outline">{`≈ ${money(done.usd)}`}</Pill> : null}
       </Celebration>
     )
   }
