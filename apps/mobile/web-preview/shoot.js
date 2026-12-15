@@ -8,7 +8,7 @@ const OUT = process.argv[2] || 'web-preview/shots',
   })
   const ctx = await browser.newContext({
     viewport: { width: 392, height: 852 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: Number(process.env.DSF || 1),
     isMobile: true,
     hasTouch: true,
   })
@@ -50,6 +50,7 @@ const OUT = process.argv[2] || 'web-preview/shots',
     ['/wallet', '05-wallet'],
     ['/receipts', '07-receipts'],
     ['/profile', '08-profile'],
+    ['/recover', '09-recover'],
   ]) {
     await go(p)
     await shot(n)
