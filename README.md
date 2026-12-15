@@ -5,6 +5,7 @@ Merchants charge in their own currency (₦, €, $, £, ₱, R$…) and get USD
 
 > Built for the CoinGecko × Superteam "Long Tail: Seeker Mobile Apps" hackathon.
 
+- ▶️ **Demo video (2:16):** [YouTube](https://youtu.be/ydSgaYo5iuo) · [X](https://x.com/tadesalpha/status/2132866001163182396)
 - 📄 Spec: [`TAPSETTLE_GROKBOT_MASTER.md`](TAPSETTLE_GROKBOT_MASTER.md) · Build plan: [`TAPSETTLE_PLAN.md`](TAPSETTLE_PLAN.md)
 - 📦 APK download: [GitHub Releases](https://github.com/connex123/Tapsettle-seeker/releases/latest) · Site: [connex123.github.io/Tapsettle-seeker](https://connex123.github.io/Tapsettle-seeker)
 
@@ -92,7 +93,7 @@ TapSettle is a native Android app (Expo dev build, not a web wrapper) built for 
 
 | Feature | How |
 |---|---|
-| **Wallet** | `@solana-mobile/seeker-connect-react-native` (Mobile Wallet Adapter under the hood). Connect once; later requests reuse the cached authorization. Shortfall Cover sends the reclaim transactions and the payment in **one** `transact` session, so the payer approves once. |
+| **Wallet** | On a Seeker, `@solana-mobile/seeker-connect-react-native` talks to the device's own wallet. On any other Android phone, Mobile Wallet Adapter opens Phantom, Solflare or Backpack. Each wallet hand-off is one fresh MWA session: Sign-In With Solana rides along with `authorize`, and Shortfall Cover signs the reclaim transactions and the payment in the **same** session, so the wallet opens only once. |
 | **Sign in with Solana** | The server issues a single-use nonce, the wallet signs a SIWS message, and the server verifies it before minting a session. |
 | **Seeker Genesis Token** | After SIWS, the backend checks the wallet holds an SGT (Token-2022, mint authority and group verified) and shows a Seeker badge on the merchant's charge screen. |
 | **`.skr` names** | Shown in place of raw addresses on the profile and at checkout (resolved server-side). |
